@@ -136,4 +136,7 @@ void comm_deinit(void) {
 }
 
 void comm_send_cmd(uint8_t cmd) { prv_enqueue(cmd); }
-void comm_send_steps(void) { prv_enqueue(0); }
+void comm_send_steps(void) {
+  APP_LOG(APP_LOG_LEVEL_DEBUG, "send steps %lu", (unsigned long)g_model.steps);
+  prv_enqueue(0);
+}

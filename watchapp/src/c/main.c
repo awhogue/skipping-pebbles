@@ -3,9 +3,16 @@
 #include "comm.h"
 #include "ui.h"
 
+static uint32_t s_last_sent_steps;
+
 static void prv_tick(struct tm *t, TimeUnits changed) {
-  bool steps_changed = model_update_steps();
-  if (g_model.state == WS_RUNNING && steps_changed && t->tm_sec % 5 == 0) comm_send_steps();
+  model_update_steps();
+  // The health service updates step counts in batches (about once a minute), so
+  // compare against what we last sent rather than "changed this second".
+  if (g_model.state == WS_RUNNING && t->tm_sec % 5 == 0 && g_model.steps != s_last_sent_steps) {
+    s_last_sent_steps = g_model.steps;
+    comm_send_steps();
+  }
   if (g_model.state != WS_IDLE && t->tm_sec % 30 == 0) model_save();
   workout_window_refresh();
 }
