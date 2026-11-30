@@ -16,3 +16,9 @@ node_modules/
 *.jks
 *.keystore
 keystore.properties
+
+# Release artifacts (uploaded to GitHub Releases, not committed)
+/skipping-pebbles-*.apk
+/skipping-pebbles-*.pbw
+*.apk
+*.aab
