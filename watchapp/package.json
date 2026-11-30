@@ -47,7 +47,7 @@
     ],
     "companionApp": {
       "android": {
-        "url": "https://github.com/awhogue/skipping-pebbles",
+        "url": "https://github.com/awhogue/skipping-pebbles/releases/latest",
         "apps": [
           {
             "package": "org.secondthought.skippingpebbles"

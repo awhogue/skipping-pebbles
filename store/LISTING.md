@@ -14,11 +14,13 @@ and `store/tools/watch_shots.sh` (watch screenshots from the gabbro emulator).
 | Large icon (144×144) | `store/icon-144.png` |
 | Banner (720×320, gabbro) | `store/banner-720x320.png` |
 | Screenshots (gabbro, 260×260) | `store/screenshots/gabbro_1_run.png` … `gabbro_5_summary.png` |
-| Website | https://github.com/awhogue/skipping-pebbles |
+| Website | https://github.com/awhogue/skipping-pebbles/releases/latest |
 | Source code | https://github.com/awhogue/skipping-pebbles |
-| Companion app | Skipping Pebbles, Play Store URL (once published), icon `store/icon-144.png` |
+| Companion app | Leave empty until it's on Play (the field wants a Play Store URL); the description links GitHub Releases |
 
 ### Description
+
+Paste-ready plain text: `store/pebble-description.txt`. Summary:
 
 > Skipping Pebbles turns your Pebble Round 2 into a workout display for runs, walks,
 > bike rides and treadmill sessions. **Requires the free Skipping Pebbles Android app**

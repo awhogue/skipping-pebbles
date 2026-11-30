@@ -1,0 +1,24 @@
+Skipping Pebbles turns your Pebble Round 2 into a workout display for runs, walks, bike rides and treadmill sessions.
+
+REQUIRES THE FREE SKIPPING PEBBLES ANDROID APP. Download it from:
+https://github.com/awhogue/skipping-pebbles/releases/latest
+Your phone does the GPS tracking while your watch shows big, glanceable numbers.
+
+On the watch:
+• Start, pause, resume and finish workouts with the buttons, no need to touch your phone
+• Large distance and time, plus current pace, average pace, steps or lap time (press Down to switch)
+• Press Up to mark a lap
+• Treadmill mode estimates distance from your watch's step count
+
+On the phone:
+• GPS tracking for outdoor runs, walks and rides, even with the app closed
+• Live notification with time, average pace and distance
+• Spoken updates at the distance or time interval you choose
+• Map of your route and a summary after every workout
+• Auto-laps every mile or kilometre
+• Treadmill distance recalibrates to your stride when you enter the machine's distance
+• Log workouts manually
+• Saves to Health Connect so workouts show up in Google Fit, Fitbit and other apps
+
+Miles or kilometres. No account, no ads, no tracking: your workouts stay on your phone.
+Android only. Pebble Round 2 only.
