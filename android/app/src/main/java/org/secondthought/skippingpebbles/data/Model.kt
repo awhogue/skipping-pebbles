@@ -1,0 +1,55 @@
+package org.secondthought.skippingpebbles.data
+
+const val METERS_PER_MILE = 1609.344
+const val METERS_PER_KM = 1000.0
+
+enum class ActivityType(val label: String, val indoor: Boolean, val defaultStrideM: Double) {
+    RUN("Run", false, 0.75),
+    WALK("Walk", false, 0.65),
+    BIKE("Bike", false, 0.0),
+    TREADMILL_RUN("Treadmill Run", true, 1609.344 / 1400), // 1400 steps/mi
+    TREADMILL_WALK("Treadmill Walk", true, 1609.344 / 2000); // 2000 steps/mi
+
+    companion object {
+        fun fromIndex(i: Int) = entries.getOrElse(i) { RUN }
+    }
+}
+
+enum class Units(val label: String, val meters: Double, val paceLabel: String) {
+    MILES("mi", METERS_PER_MILE, "min/mi"),
+    KM("km", METERS_PER_KM, "min/km");
+}
+
+data class TrackPoint(
+    val time: Long,      // epoch millis
+    val lat: Double,
+    val lon: Double,
+    val alt: Double?,    // meters
+    val accuracy: Float,
+)
+
+/** A split/lap: cumulative values at its end. */
+data class Split(
+    val distanceM: Double,
+    val elapsedSec: Long,
+    val manual: Boolean = false,
+)
+
+data class Workout(
+    val id: String,
+    val activity: ActivityType,
+    val startTime: Long,       // epoch millis
+    val endTime: Long,         // epoch millis
+    val activeSec: Long,       // excludes pauses
+    val distanceM: Double,
+    val steps: Long,
+    val manualEntry: Boolean = false,
+    val points: List<TrackPoint> = emptyList(),
+    val splits: List<Split> = emptyList(),   // per whole unit (mile/km)
+    val laps: List<Split> = emptyList(),     // auto + manual laps
+    val pauses: List<Pair<Long, Long>> = emptyList(), // epoch millis ranges
+    val healthConnectVersion: Long = 0,
+) {
+    fun avgPaceSecPerUnit(units: Units): Long =
+        if (distanceM < 1) 0 else (activeSec * units.meters / distanceM).toLong()
+}

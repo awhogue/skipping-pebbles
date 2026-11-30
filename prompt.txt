@@ -1,0 +1,17 @@
+We're going to make a fitness app for the Pebble Round 2 with a companion Android app. The main focus is outdoor running, walking, and biking (tracked using GPS) and indoor treadmill running and walking.
+
+We can build solely for Pebble Round 2 (gabbro) - no need to be compatible with other hardware. The watch app will go in watchapp/ and the companion app in android/
+
+Features for v1:
+* Large, readable, glanceable display on the watch. See watchface.png as an example.
+* Start, pause, and stop a workout from the watch. 
+* Android app shows the current time, average pace, and distance as a persistent notification during the workout.
+* Android app shows a map with the route traced and summary stats after the workout (see map-and-stats.png) 
+* Google Fit integration (write workouts to Fit)  
+* Audio readouts at user-specified intervals (e.g. every 0.5mi) of one or more user-specified stats (distance, total time, lap time, pace, lap pace)
+* For treadmill workouts, allow me to enter a workout manually (time, distance, optional steps)
+
+Optional features (can save for v2 if needed):
+* Option to snap route to streets/walking paths on a map, similar to https://onthegomap.com/
+* Record split times, elevation, and pace and display as graphs after the workout (see pace-and-elevation.png)
+* Record the current weather conditions and save as part of the workout. 

@@ -1,0 +1,290 @@
+package org.secondthought.skippingpebbles.tracking
+
+import org.secondthought.skippingpebbles.data.ActivityType
+import org.secondthought.skippingpebbles.data.Split
+import org.secondthought.skippingpebbles.data.TrackPoint
+import org.secondthought.skippingpebbles.data.Units
+import org.secondthought.skippingpebbles.data.Workout
+import java.util.UUID
+import kotlin.math.asin
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+enum class WorkoutState(val wire: Int) { IDLE(0), RUNNING(1), PAUSED(2) }
+
+data class EngineConfig(
+    val units: Units,
+    val strideM: Double,
+    val autoLapM: Double,          // 0 = off
+    val readoutEveryM: Double,     // 0 = off
+    val readoutEverySec: Long,     // 0 = off
+    val maxAccuracyM: Float = 25f,
+)
+
+data class Snapshot(
+    val state: WorkoutState,
+    val activity: ActivityType,
+    val units: Units,
+    val activeSec: Long,
+    val distanceM: Double,
+    val paceSecPerUnit: Long,
+    val avgPaceSecPerUnit: Long,
+    val lapSec: Long,
+    val lapDistanceM: Double,
+    val lapNumber: Int,
+    val steps: Long,
+    val gpsAcquiring: Boolean,
+    val gpsLost: Boolean,
+) {
+    val flags: Int get() = (if (gpsAcquiring) 1 else 0) or (if (gpsLost) 2 else 0)
+}
+
+sealed interface EngineEvent {
+    /** A lap finished; values describe the completed lap. */
+    data class LapCompleted(val number: Int, val lapSec: Long, val lapDistanceM: Double, val manual: Boolean) : EngineEvent
+    data object ReadoutDue : EngineEvent
+}
+
+/**
+ * Pure workout state machine & stats calculator. No Android dependencies so it
+ * can be unit tested. All times are epoch millis from [clock].
+ */
+class WorkoutEngine(
+    val activity: ActivityType,
+    private val config: EngineConfig,
+    private val clock: () -> Long = System::currentTimeMillis,
+) {
+    var state = WorkoutState.IDLE
+        private set
+    val startTime: Long = clock()
+    private var activeMsBefore = 0L
+    private var segmentStart = 0L
+    private var pauseStart = 0L
+    private val pauses = mutableListOf<Pair<Long, Long>>()
+
+    var distanceM = 0.0
+        private set
+    var steps = 0L
+        private set
+
+    private val points = mutableListOf<TrackPoint>()
+    private var anchor: TrackPoint? = null
+    private var lastFixTime = 0L
+    private var hadFix = false
+
+    private val splits = mutableListOf<Split>()
+    private val laps = mutableListOf<Split>()
+    private var lapStartM = 0.0
+    private var lapStartSec = 0L
+
+    private var nextReadoutM = config.readoutEveryM
+    private var nextReadoutSec = config.readoutEverySec
+
+    // (activeSec, distanceM) samples for rolling pace.
+    private val paceWindow = ArrayDeque<Pair<Double, Double>>()
+    // Exponentially smoothed speed (m/s) on top of the window; null until enough data.
+    private var smoothSpeed: Double? = null
+
+    private val pendingEvents = mutableListOf<EngineEvent>()
+
+    fun start() {
+        check(state == WorkoutState.IDLE)
+        state = WorkoutState.RUNNING
+        segmentStart = clock()
+    }
+
+    fun pause() {
+        if (state != WorkoutState.RUNNING) return
+        val now = clock()
+        activeMsBefore += now - segmentStart
+        pauseStart = now
+        state = WorkoutState.PAUSED
+        anchor = null  // don't count movement while paused
+        paceWindow.clear()
+        smoothSpeed = null
+    }
+
+    fun resume() {
+        if (state != WorkoutState.PAUSED) return
+        val now = clock()
+        pauses += pauseStart to now
+        segmentStart = now
+        state = WorkoutState.RUNNING
+    }
+
+    fun activeMs(): Long =
+        activeMsBefore + if (state == WorkoutState.RUNNING) clock() - segmentStart else 0
+
+    fun activeSec(): Long = activeMs() / 1000
+
+    fun lap(manual: Boolean = true) {
+        if (state == WorkoutState.IDLE) return
+        val sec = activeSec()
+        val lapDist = distanceM - lapStartM
+        laps += Split(distanceM, sec, manual)
+        pendingEvents += EngineEvent.LapCompleted(laps.size, sec - lapStartSec, lapDist, manual)
+        lapStartM = distanceM
+        lapStartSec = sec
+    }
+
+    /** Total steps for this workout as reported by the watch. */
+    fun onSteps(watchSteps: Long) {
+        if (watchSteps <= steps) return
+        steps = watchSteps
+        if (activity.indoor && state != WorkoutState.IDLE) {
+            setDistance(steps * config.strideM)
+        }
+    }
+
+    fun onLocation(p: TrackPoint) {
+        if (state != WorkoutState.RUNNING || activity.indoor) return
+        if (p.accuracy > config.maxAccuracyM) return
+        lastFixTime = clock()
+        hadFix = true
+        val a = anchor
+        if (a == null) {
+            anchor = p
+            points += p
+            return
+        }
+        val d = haversine(a.lat, a.lon, p.lat, p.lon)
+        if (d >= max(3.0, p.accuracy / 2.0)) {
+            anchor = p
+            points += p
+            setDistance(distanceM + d)
+        }
+    }
+
+    private fun setDistance(newM: Double) {
+        val unitM = config.units.meters
+        // Whole-unit splits (interpolated time).
+        val sec = activeMs() / 1000.0
+        var nextSplit = (splits.size + 1) * unitM
+        while (newM >= nextSplit) {
+            splits += Split(nextSplit, sec.toLong())
+            nextSplit = (splits.size + 1) * unitM
+        }
+        distanceM = newM
+        if (config.autoLapM > 0 && distanceM - lapStartM >= config.autoLapM) {
+            // Lap boundary exactly at the auto-lap distance; leftover carries over.
+            val boundary = lapStartM + config.autoLapM
+            val s = sec.toLong()
+            laps += Split(boundary, s, false)
+            pendingEvents += EngineEvent.LapCompleted(laps.size, s - lapStartSec, config.autoLapM, false)
+            lapStartM = boundary
+            lapStartSec = s
+        }
+        if (config.readoutEveryM > 0 && distanceM >= nextReadoutM) {
+            while (nextReadoutM <= distanceM) nextReadoutM += config.readoutEveryM
+            pendingEvents += EngineEvent.ReadoutDue
+        }
+    }
+
+    /** Call about once per second. Returns events since the last tick. */
+    fun tick(): List<EngineEvent> {
+        if (state == WorkoutState.RUNNING) {
+            val sec = activeMs() / 1000.0
+            paceWindow.addLast(sec to distanceM)
+            while (paceWindow.size > 2 && sec - paceWindow.first().first > PACE_WINDOW_SEC) paceWindow.removeFirst()
+            updateSmoothSpeed()
+            if (config.readoutEverySec > 0 && sec >= nextReadoutSec) {
+                while (nextReadoutSec <= sec) nextReadoutSec += config.readoutEverySec
+                pendingEvents += EngineEvent.ReadoutDue
+            }
+        }
+        val out = pendingEvents.toList()
+        pendingEvents.clear()
+        return out
+    }
+
+    /**
+     * Speed over the trailing window, then an exponential moving average so a
+     * single noisy GPS fix only nudges the displayed pace.
+     */
+    private fun updateSmoothSpeed() {
+        if (paceWindow.size < 2) return
+        val (t0, d0) = paceWindow.first()
+        val (t1, d1) = paceWindow.last()
+        if (t1 - t0 < MIN_PACE_SPAN_SEC) return
+        val raw = (d1 - d0) / (t1 - t0)
+        val prev = smoothSpeed
+        smoothSpeed = if (prev == null) raw else prev + (raw - prev) * PACE_EMA_ALPHA
+    }
+
+    fun currentPace(): Long {
+        val v = smoothSpeed ?: return 0
+        if (v < MIN_MOVING_SPEED) return 0  // standing still: show --:--
+        return (config.units.meters / v).toLong()
+    }
+
+    fun avgPace(): Long {
+        if (distanceM < 10) return 0
+        return (activeMs() / 1000.0 / distanceM * config.units.meters).toLong()
+    }
+
+    fun snapshot(): Snapshot {
+        val sec = activeSec()
+        val now = clock()
+        return Snapshot(
+            state = state,
+            activity = activity,
+            units = config.units,
+            activeSec = sec,
+            distanceM = distanceM,
+            paceSecPerUnit = currentPace(),
+            avgPaceSecPerUnit = avgPace(),
+            lapSec = sec - lapStartSec,
+            lapDistanceM = distanceM - lapStartM,
+            lapNumber = laps.size + 1,
+            steps = steps,
+            gpsAcquiring = !activity.indoor && !hadFix,
+            gpsLost = !activity.indoor && hadFix && state == WorkoutState.RUNNING && now - lastFixTime > 15_000,
+        )
+    }
+
+    fun finish(): Workout {
+        pause()
+        val end = clock()
+        if (pauseStart > 0 && end - pauseStart > 1000) pauses += pauseStart to end
+        val sec = activeSec()
+        val finalLaps = laps.toMutableList()
+        if (distanceM - lapStartM > 1 || sec - lapStartSec > 5) finalLaps += Split(distanceM, sec, false)
+        val finalSplits = splits.toMutableList()
+        if (distanceM > (finalSplits.lastOrNull()?.distanceM ?: 0.0) + 1) finalSplits += Split(distanceM, sec)
+        state = WorkoutState.IDLE
+        return Workout(
+            id = UUID.randomUUID().toString(),
+            activity = activity,
+            startTime = startTime,
+            endTime = end,
+            activeSec = sec,
+            distanceM = distanceM,
+            steps = steps,
+            points = points.toList(),
+            splits = finalSplits,
+            laps = finalLaps,
+            pauses = pauses.toList(),
+        )
+    }
+
+    companion object {
+        const val PACE_WINDOW_SEC = 30.0
+        const val MIN_PACE_SPAN_SEC = 10.0
+        /** Per-second EMA weight; ~10 s time constant. */
+        const val PACE_EMA_ALPHA = 0.1
+        /** Below this (≈ 0.7 mph) we treat the user as stopped. */
+        const val MIN_MOVING_SPEED = 0.3
+
+        fun haversine(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+            val r = 6371008.8
+            val dLat = Math.toRadians(lat2 - lat1)
+            val dLon = Math.toRadians(lon2 - lon1)
+            val a = sin(dLat / 2).pow(2) +
+                cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) * sin(dLon / 2).pow(2)
+            return 2 * r * asin(sqrt(a))
+        }
+    }
+}

@@ -1,0 +1,18 @@
+# Reference images and ad-hoc screenshots stay local...
+*.png
+# ...but app resources and store assets are part of the project.
+!android/app/src/main/res/**/*.png
+!watchapp/resources/**/*.png
+!store/**/*.png
+
+.DS_Store
+
+# Pebble build output
+watchapp/build/
+watchapp/.lock-waf*
+node_modules/
+
+# Signing secrets
+*.jks
+*.keystore
+keystore.properties

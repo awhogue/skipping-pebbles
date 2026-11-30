@@ -1,0 +1,59 @@
+{
+  "name": "skipping-pebbles",
+  "author": "awhogue",
+  "version": "1.0.0",
+  "keywords": [
+    "pebble-app"
+  ],
+  "private": true,
+  "dependencies": {},
+  "pebble": {
+    "displayName": "Skipping Pebbles",
+    "uuid": "12e75440-dd4d-47c3-bbbb-22e608dfa829",
+    "sdkVersion": "3",
+    "enableMultiJS": true,
+    "targetPlatforms": [
+      "gabbro"
+    ],
+    "watchapp": {
+      "watchface": false
+    },
+    "messageKeys": [
+      "CMD",
+      "ACTIVITY",
+      "STEPS",
+      "STATE",
+      "ELAPSED",
+      "DIST",
+      "PACE",
+      "AVG_PACE",
+      "LAP_TIME",
+      "UNITS",
+      "FLAGS",
+      "PHONE_STEPS"
+    ],
+    "resources": {
+      "media": [
+        {
+          "type": "bitmap",
+          "name": "MENU_ICON",
+          "file": "images/menu_icon.png",
+          "menuIcon": true
+        }
+      ]
+    },
+    "capabilities": [
+      "health"
+    ],
+    "companionApp": {
+      "android": {
+        "url": "https://github.com/awhogue/skipping-pebbles",
+        "apps": [
+          {
+            "package": "org.secondthought.skippingpebbles"
+          }
+        ]
+      }
+    }
+  }
+}
