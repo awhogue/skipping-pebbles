@@ -95,3 +95,17 @@ The phone pushes state on every change and every 5 s while running. The watch re
 - Snap-to-paths (OSM routing / map matching).
 - Split and elevation graphs (from `TrackPoint` and `Split`).
 - Weather snapshot at start.
+
+## Distance (outdoor)
+
+1. **Smoothing** (`GpsFilter`): constant-velocity Kalman filter per axis, weighted by each fix's reported
+   accuracy; rejects impossible speeds and fixes far outside the predicted position (resets after 8 rejects).
+   Distance accrues only when the smoothed position moves ≥ 5 m, so jitter doesn't add up.
+2. **Step cross-check** (`StepFusion`, walk/run only): GPS distance is compared with watch steps × stride in
+   windows of ≥ 50 steps: `fused = q·clamp(gps, ±tol of stepDist) + (1−q)·stepDist`, where `q` is GPS quality
+   from mean accuracy (1 at ≤ 5 m, 0 at ≥ 15 m) and tol is 10% walking / 15% running. Urban-canyon multipath
+   (slow, correlated drift that smoothing can't remove) therefore leans on steps. Straight, accurate windows
+   recalibrate the stride from start-to-end displacement; the learned stride is saved per activity.
+3. Every raw fix (with Doppler speed) and every step batch is saved with the workout and can be exported
+   (GPX / JSON). `DistanceAccuracyTest` replays exported workouts against known distances for tuning.
+

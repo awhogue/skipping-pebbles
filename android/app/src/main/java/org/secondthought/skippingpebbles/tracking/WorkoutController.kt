@@ -119,6 +119,8 @@ object WorkoutController {
         tickJob?.cancel()
         val last = e.snapshot()
         val workout = e.finish()
+        // Stride recalibrated from open-sky GPS carries over to the next workout.
+        e.learnedStrideM?.let { settings.setStrideM(e.activity, it) }
         watch.send(last.copy(state = WorkoutState.IDLE))
         _snapshot.value = null
         val a = announcer

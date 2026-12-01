@@ -2,12 +2,15 @@ package org.secondthought.skippingpebbles.tracking
 
 import org.secondthought.skippingpebbles.data.ActivityType
 import org.secondthought.skippingpebbles.data.Split
+import org.secondthought.skippingpebbles.data.StepSample
 import org.secondthought.skippingpebbles.data.TrackPoint
 import org.secondthought.skippingpebbles.data.Units
 import org.secondthought.skippingpebbles.data.Workout
+import org.secondthought.skippingpebbles.data.usesStepFusion
 import java.util.UUID
 import kotlin.math.asin
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
 import kotlin.math.sin
@@ -21,7 +24,7 @@ data class EngineConfig(
     val autoLapM: Double,          // 0 = off
     val readoutEveryM: Double,     // 0 = off
     val readoutEverySec: Long,     // 0 = off
-    val maxAccuracyM: Float = 25f,
+    val maxAccuracyM: Float = 25f, // legacy raw-GPS distance only
 )
 
 data class Snapshot(
@@ -70,8 +73,23 @@ class WorkoutEngine(
     var steps = 0L
         private set
 
-    private val points = mutableListOf<TrackPoint>()
-    private var anchor: TrackPoint? = null
+    private val points = mutableListOf<TrackPoint>()      // filtered route
+    private val rawPoints = mutableListOf<TrackPoint>()   // every fix while running
+    private val stepSamples = mutableListOf<StepSample>()
+    private val gpsFilter = GpsFilter(
+        accelSigma = when (activity) { ActivityType.RUN -> 1.5; ActivityType.BIKE -> 2.5; else -> 1.0 },
+        maxSpeed = when (activity) { ActivityType.RUN -> 8.0; ActivityType.BIKE -> 25.0; else -> 3.5 },
+    )
+    private var anchor: GpsFilter.Output? = null
+    private val fusion: StepFusion? = if (activity.usesStepFusion)
+        StepFusion(config.strideM, tolerance = if (activity == ActivityType.RUN) 0.15 else 0.10) else null
+
+    // The previous raw-GPS method, kept for comparison in the saved workout.
+    private var legacyAnchor: TrackPoint? = null
+    private var gpsOnlyM = 0.0
+
+    /** Stride recalibrated from good GPS during this workout, if any. */
+    val learnedStrideM: Double? get() = fusion?.takeIf { it.strideLearned }?.strideM
     private var lastFixTime = 0L
     private var hadFix = false
 
@@ -103,6 +121,10 @@ class WorkoutEngine(
         pauseStart = now
         state = WorkoutState.PAUSED
         anchor = null  // don't count movement while paused
+        legacyAnchor = null
+        gpsFilter.reset()
+        fusion?.onPause(activeMs() / 1000.0)
+        updateFused()
         paceWindow.clear()
         smoothSpeed = null
     }
@@ -134,27 +156,57 @@ class WorkoutEngine(
     fun onSteps(watchSteps: Long) {
         if (watchSteps <= steps) return
         steps = watchSteps
-        if (activity.indoor && state != WorkoutState.IDLE) {
+        stepSamples += StepSample(clock(), steps)
+        if (state == WorkoutState.IDLE) return
+        if (activity.indoor) {
             setDistance(steps * config.strideM)
+        } else if (fusion != null) {
+            if (state == WorkoutState.RUNNING) fusion.onSteps(steps, activeMs() / 1000.0) else fusion.baseline(steps)
+            updateFused()
         }
     }
 
     fun onLocation(p: TrackPoint) {
         if (state != WorkoutState.RUNNING || activity.indoor) return
-        if (p.accuracy > config.maxAccuracyM) return
+        rawPoints += p
+        if (p.accuracy > MAX_FIX_ACCURACY_M) return
         lastFixTime = clock()
         hadFix = true
+        legacyDistance(p)
+
+        val f = gpsFilter.update(p) ?: return
         val a = anchor
         if (a == null) {
-            anchor = p
-            points += p
+            anchor = f
+            points += f.point
             return
         }
+        val d = hypot(f.x - a.x, f.y - a.y)
+        if (d < MIN_MOVE_M) return
+        anchor = f
+        points += f.point
+        if (fusion != null) {
+            fusion.onGps(d, p.accuracy, f.x, f.y, activeMs() / 1000.0)
+            updateFused()
+        } else {
+            setDistance(distanceM + d)
+        }
+    }
+
+    /** Distance never goes backwards even if a window settles below its provisional value. */
+    private fun updateFused() {
+        val f = fusion ?: return
+        val t = f.total(activeMs() / 1000.0)
+        if (t > distanceM) setDistance(t)
+    }
+
+    private fun legacyDistance(p: TrackPoint) {
+        if (p.accuracy > config.maxAccuracyM) return
+        val a = legacyAnchor ?: run { legacyAnchor = p; return }
         val d = haversine(a.lat, a.lon, p.lat, p.lon)
         if (d >= max(3.0, p.accuracy / 2.0)) {
-            anchor = p
-            points += p
-            setDistance(distanceM + d)
+            legacyAnchor = p
+            gpsOnlyM += d
         }
     }
 
@@ -187,6 +239,7 @@ class WorkoutEngine(
     fun tick(): List<EngineEvent> {
         if (state == WorkoutState.RUNNING) {
             val sec = activeMs() / 1000.0
+            updateFused()
             paceWindow.addLast(sec to distanceM)
             while (paceWindow.size > 2 && sec - paceWindow.first().first > PACE_WINDOW_SEC) paceWindow.removeFirst()
             updateSmoothSpeed()
@@ -264,6 +317,10 @@ class WorkoutEngine(
             distanceM = distanceM,
             steps = steps,
             points = points.toList(),
+            rawPoints = rawPoints.toList(),
+            stepSamples = stepSamples.toList(),
+            strideM = config.strideM,
+            gpsOnlyM = gpsOnlyM,
             splits = finalSplits,
             laps = finalLaps,
             pauses = pauses.toList(),
@@ -272,6 +329,10 @@ class WorkoutEngine(
 
     companion object {
         const val PACE_WINDOW_SEC = 30.0
+        /** Fixes worse than this are ignored entirely (the Kalman filter down-weights the rest). */
+        const val MAX_FIX_ACCURACY_M = 50f
+        /** Distance accrues once the smoothed position moves this far, so wiggles don't add up. */
+        const val MIN_MOVE_M = 5.0
         const val MIN_PACE_SPAN_SEC = 10.0
         /** Per-second EMA weight; ~10 s time constant. */
         const val PACE_EMA_ALPHA = 0.1

@@ -44,7 +44,8 @@ class WorkoutService : LifecycleService() {
                 WorkoutController.onLocation(
                     TrackPoint(l.time, l.latitude, l.longitude,
                         if (l.hasAltitude()) l.altitude else null,
-                        if (l.hasAccuracy()) l.accuracy else 99f)
+                        if (l.hasAccuracy()) l.accuracy else 99f,
+                        if (l.hasSpeed()) l.speed else null)
                 )
             }
         }

@@ -23,8 +23,8 @@ android {
         applicationId = "org.secondthought.skippingpebbles"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         // Keep the APK small: 64-bit ARM phones plus x86_64 emulators.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -83,6 +83,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.health.connect)
     testImplementation(libs.junit)
+    // Real org.json for JVM tests (android.jar only has stubs); used to replay exported workouts.
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)

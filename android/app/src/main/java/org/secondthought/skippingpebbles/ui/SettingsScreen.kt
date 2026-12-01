@@ -2,7 +2,6 @@ package org.secondthought.skippingpebbles.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,7 +38,7 @@ import org.secondthought.skippingpebbles.data.Units
 import org.secondthought.skippingpebbles.ui.theme.Muted
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(settings: Settings, hcGranted: Boolean, onRequestHealthConnect: () -> Unit, onBack: () -> Unit) {
     var units by remember { mutableStateOf(settings.units) }
@@ -99,15 +98,25 @@ fun SettingsScreen(settings: Settings, hcGranted: Boolean, onRequestHealthConnec
                 autoLap = it; it.toDoubleOrNull()?.takeIf { v -> v >= 0 }?.let { v -> settings.autoLapDistance = v }
             }
 
-            SectionHeader("Treadmill steps per ${units.label}")
-            Text("Used to estimate treadmill distance from watch steps. Correcting a treadmill workout's distance recalibrates it.", color = Muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(ActivityType.TREADMILL_RUN, ActivityType.TREADMILL_WALK).forEach { a ->
-                    // Stored as stride length; shown as steps per mile/km.
-                    var v by remember(units) { mutableStateOf(Math.round(units.meters / settings.strideM(a)).toString()) }
-                    DecimalField(a.label, v, "steps", Modifier.weight(1f)) {
-                        v = it.filter(Char::isDigit)
-                        v.toIntOrNull()?.takeIf { x -> x in 300..10000 }?.let { x -> settings.setStrideM(a, units.meters / x) }
+            SectionHeader("Steps per ${units.label}")
+            Text(
+                "Used to check GPS distance against your watch's steps, and for treadmill distance. " +
+                    "Walk and Run update automatically from GPS in open areas; treadmill values update " +
+                    "when you correct a treadmill workout's distance.",
+                color = Muted,
+            )
+            listOf(
+                listOf(ActivityType.WALK, ActivityType.RUN),
+                listOf(ActivityType.TREADMILL_WALK, ActivityType.TREADMILL_RUN),
+            ).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { a ->
+                        // Stored as stride length; shown as steps per mile/km.
+                        var v by remember(units) { mutableStateOf(Math.round(units.meters / settings.strideM(a)).toString()) }
+                        DecimalField(a.label, v, "steps", Modifier.weight(1f)) {
+                            v = it.filter(Char::isDigit)
+                            v.toIntOrNull()?.takeIf { x -> x in 300..10000 }?.let { x -> settings.setStrideM(a, units.meters / x) }
+                        }
                     }
                 }
             }

@@ -1,4 +1,5 @@
 [versions]
+orgJson = "20260814"
 fragment = "1.8.9"
 agp = "9.2.1"
 coreKtx = "1.17.0"
@@ -18,6 +19,7 @@ coroutinesPlayServices = "1.11.0"
 lifecycleService = "2.10.0"
 
 [libraries]
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 androidx-fragment = { group = "androidx.fragment", name = "fragment", version.ref = "fragment" }
 pebblekit2-client = { group = "io.rebble.pebblekit2", name = "client", version.ref = "pebblekit2" }
 maplibre-android = { group = "org.maplibre.gl", name = "android-sdk-opengl", version.ref = "maplibre" }

@@ -72,21 +72,33 @@ class WorkoutRepository private constructor(context: Context) {
             put("splits", splitsToJson(w.splits))
             put("laps", splitsToJson(w.laps))
             put("pauses", JSONArray().apply { w.pauses.forEach { put(JSONArray().put(it.first).put(it.second)) } })
-            // Compact point encoding: [t, lat, lon, alt|null, acc]
-            put("points", JSONArray().apply {
-                w.points.forEach { p ->
-                    put(JSONArray().put(p.time).put(p.lat).put(p.lon).put(p.alt ?: JSONObject.NULL).put(p.accuracy.toDouble()))
-                }
-            })
+            put("strideM", w.strideM)
+            put("gpsOnlyM", w.gpsOnlyM)
+            put("points", pointsToJson(w.points))
+            put("raw", pointsToJson(w.rawPoints))
+            put("stepSamples", JSONArray().apply { w.stepSamples.forEach { put(JSONArray().put(it.time).put(it.steps)) } })
+        }
+
+        // Compact point encoding: [t, lat, lon, alt|null, acc, speed|null]
+        private fun pointsToJson(l: List<TrackPoint>) = JSONArray().apply {
+            l.forEach { p ->
+                put(JSONArray().put(p.time).put(p.lat).put(p.lon).put(p.alt ?: JSONObject.NULL)
+                    .put(p.accuracy.toDouble()).put(p.speed?.toDouble() ?: JSONObject.NULL))
+            }
+        }
+
+        private fun pointsFromJson(a: JSONArray?) = (0 until (a?.length() ?: 0)).map {
+            val p = a!!.getJSONArray(it)
+            TrackPoint(p.getLong(0), p.getDouble(1), p.getDouble(2),
+                if (p.isNull(3)) null else p.getDouble(3), p.getDouble(4).toFloat(),
+                if (p.length() > 5 && !p.isNull(5)) p.getDouble(5).toFloat() else null)
         }
 
         fun fromJson(o: JSONObject, withPoints: Boolean): Workout {
-            val pts = if (!withPoints) emptyList() else o.optJSONArray("points")?.let { a ->
-                (0 until a.length()).map {
-                    val p = a.getJSONArray(it)
-                    TrackPoint(p.getLong(0), p.getDouble(1), p.getDouble(2),
-                        if (p.isNull(3)) null else p.getDouble(3), p.getDouble(4).toFloat())
-                }
+            val pts = if (withPoints) pointsFromJson(o.optJSONArray("points")) else emptyList()
+            val raw = if (withPoints) pointsFromJson(o.optJSONArray("raw")) else emptyList()
+            val stepSamples = if (!withPoints) emptyList() else o.optJSONArray("stepSamples")?.let { a ->
+                (0 until a.length()).map { a.getJSONArray(it).let { s -> StepSample(s.getLong(0), s.getLong(1)) } }
             } ?: emptyList()
             val pauses = o.optJSONArray("pauses")?.let { a ->
                 (0 until a.length()).map { a.getJSONArray(it).let { p -> p.getLong(0) to p.getLong(1) } }
@@ -101,6 +113,10 @@ class WorkoutRepository private constructor(context: Context) {
                 steps = o.optLong("steps"),
                 manualEntry = o.optBoolean("manual"),
                 points = pts,
+                rawPoints = raw,
+                stepSamples = stepSamples,
+                strideM = o.optDouble("strideM", 0.0),
+                gpsOnlyM = o.optDouble("gpsOnlyM", 0.0),
                 splits = splitsFromJson(o.optJSONArray("splits")),
                 laps = splitsFromJson(o.optJSONArray("laps")),
                 pauses = pauses,

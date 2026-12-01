@@ -13,6 +13,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -33,10 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.secondthought.skippingpebbles.data.Format
+import org.secondthought.skippingpebbles.data.WorkoutExport
+import org.secondthought.skippingpebbles.data.usesStepFusion
 import org.secondthought.skippingpebbles.data.Units
 import org.secondthought.skippingpebbles.data.Workout
 import org.secondthought.skippingpebbles.ui.theme.Muted
@@ -56,13 +62,30 @@ fun DetailScreen(
 ) {
     var showCorrect by remember { mutableStateOf(promptCorrection && w.activity.indoor) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                actions = { IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete") } },
+                actions = {
+                    IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Delete") }
+                    if (!w.manualEntry) {
+                        IconButton(onClick = { menuOpen = true }) { Icon(Icons.Default.MoreVert, "More") }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (w.points.isNotEmpty() || w.rawPoints.isNotEmpty()) DropdownMenuItem(
+                                text = { Text("Export GPX") },
+                                onClick = { menuOpen = false; WorkoutExport.shareGpx(context, w) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Export data (JSON)") },
+                                onClick = { menuOpen = false; WorkoutExport.shareJson(context, w) },
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
@@ -88,6 +111,15 @@ fun DetailScreen(
                         if (w.steps > 0) add(w.steps.toString() to "Steps")
                     }
                 )
+
+                // How the step cross-check compares with each source alone (helps tuning).
+                if (w.activity.usesStepFusion && w.gpsOnlyM > 0) {
+                    val parts = buildList {
+                        add("GPS only ${Format.distance(w.gpsOnlyM, units)}")
+                        if (w.steps > 0 && w.strideM > 0) add("steps × stride ${Format.distance(w.steps * w.strideM, units)}")
+                    }
+                    Text(parts.joinToString(" · ") + " ${units.label}", color = Muted, modifier = Modifier.padding(top = 4.dp))
+                }
 
                 if (w.activity.indoor) {
                     OutlinedButton(onClick = { showCorrect = true }, Modifier.padding(top = 8.dp)) {
