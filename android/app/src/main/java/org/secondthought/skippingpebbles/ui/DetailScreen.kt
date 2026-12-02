@@ -1,6 +1,14 @@
 package org.secondthought.skippingpebbles.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,6 +71,7 @@ fun DetailScreen(
     var showCorrect by remember { mutableStateOf(promptCorrection && w.activity.indoor) }
     var confirmDelete by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
+    var mapExpanded by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     Scaffold(
@@ -90,9 +99,30 @@ fun DetailScreen(
             )
         },
     ) { pad ->
+        if (mapExpanded) {
+            Dialog(
+                onDismissRequest = { mapExpanded = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    RouteMap(w.points, Modifier.fillMaxSize(), interactive = true)
+                    IconButton(
+                        onClick = { mapExpanded = false },
+                        modifier = Modifier.statusBarsPadding().padding(8.dp).background(Color(0x99000000), CircleShape),
+                    ) { Icon(Icons.Default.Close, "Close map", tint = Color.White) }
+                }
+            }
+        }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             if (w.points.size >= 2) {
-                RouteMap(w.points, Modifier.fillMaxWidth().height(380.dp))
+                Box(Modifier.fillMaxWidth().height(380.dp)) {
+                    RouteMap(w.points, Modifier.fillMaxSize(), interactive = false)
+                    // Transparent layer above the map catches the tap (the map itself ignores gestures).
+                    Box(Modifier.fillMaxSize().clickable(onClickLabel = "Expand map") { mapExpanded = true })
+                    Icon(Icons.Default.Fullscreen, null, tint = Color.White,
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
+                            .background(Color(0x99000000), CircleShape).padding(6.dp))
+                }
             } else {
                 Box(Modifier.padding(pad))
             }

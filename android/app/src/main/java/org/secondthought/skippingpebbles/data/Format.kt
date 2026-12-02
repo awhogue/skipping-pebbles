@@ -30,9 +30,10 @@ object Format {
     }
 
     fun spokenDistance(meters: Double, units: Units): String {
-        val v = meters / units.meters
-        val word = if (units == Units.MILES) "miles" else "kilometers"
-        return String.format(Locale.US, "%.2f %s", v, word).replace(".00 ", " ")
+        val num = String.format(Locale.US, "%.2f", meters / units.meters).removeSuffix(".00")
+        val one = num == "1"
+        val word = if (units == Units.MILES) (if (one) "mile" else "miles") else (if (one) "kilometer" else "kilometers")
+        return "$num $word"
     }
 
     fun spokenPace(secPerUnit: Long, units: Units): String {

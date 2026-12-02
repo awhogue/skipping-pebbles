@@ -42,7 +42,7 @@ private const val STYLE_URL = "https://tiles.openfreemap.org/styles/fiord"
 private val MAP_LOADING_COLOR = Color.rgb(0x1E, 0x21, 0x24)
 
 @Composable
-fun RouteMap(points: List<TrackPoint>, modifier: Modifier = Modifier) {
+fun RouteMap(points: List<TrackPoint>, modifier: Modifier = Modifier, interactive: Boolean = true) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember {
@@ -80,11 +80,13 @@ fun RouteMap(points: List<TrackPoint>, modifier: Modifier = Modifier) {
         }
     }
 
-    AndroidView(factory = { mapView.also { setupRoute(it, points) } }, modifier = modifier)
+    AndroidView(factory = { mapView.also { setupRoute(it, points, interactive) } }, modifier = modifier)
 }
 
-private fun setupRoute(view: MapView, points: List<TrackPoint>) {
+private fun setupRoute(view: MapView, points: List<TrackPoint>, interactive: Boolean) {
         view.getMapAsync { map ->
+            // A static preview inside a scrolling screen; the full-screen view pans and zooms.
+            map.uiSettings.setAllGesturesEnabled(interactive)
             map.uiSettings.isRotateGesturesEnabled = false
             map.uiSettings.isTiltGesturesEnabled = false
             map.setStyle(Style.Builder().fromUri(STYLE_URL)) { style ->
