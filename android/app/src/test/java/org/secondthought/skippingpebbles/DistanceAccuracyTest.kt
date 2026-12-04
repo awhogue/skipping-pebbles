@@ -141,6 +141,26 @@ class DistanceAccuracyTest {
         assertTrue(abs(smoothed) < 5)
     }
 
+    @Test fun multipathExcursionIsNotDrawn() {
+        // Straight 600 m walk north; 300 s in, GPS glides 150 m east and back over
+        // ~25 s, reporting 5–7 m/s Doppler speed and ~20 m accuracy (as recorded
+        // downtown). The drawn route should stay near the true line.
+        val t0 = 1_700_000_000_000L
+        val fixes = (0..400).map { i ->
+            val y = i * 1.5
+            val ex = when (i) { in 300..315 -> (i - 300) * 10.0; in 316..325 -> (325 - i) * 15.0; else -> 0.0 }
+            val bad = i in 300..325
+            TrackPoint(t0 + i * 1000L, lat0 + y / 111_195.0, lon0 + ex / mPerDegLon, null,
+                if (bad) 20f else 4f, if (bad) 6f else 1.5f)
+        }
+        val steps = (0..400 step 5).map { t0 + it * 1000L to (it * 1.5 / stride).toLong() }
+        val (w, _) = replay(fixes, steps, t0 + 400_000L, stride)
+        val maxOff = w.points.maxOf { abs((it.lon - lon0) * mPerDegLon) }
+        println("excursion: max drawn offset %.1f m, distance %+.1f%%".format(maxOff, pctErr(w.distanceM, 600.0)))
+        assertTrue("drawn route strays $maxOff m", maxOff < 15)
+        assertTrue(abs(pctErr(w.distanceM, 600.0)) < 5)
+    }
+
     /**
      * Replays exported workouts. Put "Export data (JSON)" files in
      * src/test/resources/traces/ and list true distances in expected.json:
@@ -153,10 +173,10 @@ class DistanceAccuracyTest {
             val w = WorkoutRepository.fromJson(JSONObject(File(dir, name).readText()), withPoints = true)
             val truth = expected.getJSONObject(name).getDouble("meters")
             val stride = if (w.strideM > 0) w.strideM else w.activity.defaultStrideM
-            val (r, _) = replay(w.rawPoints, w.stepSamples.map { it.time to it.steps }, w.endTime, stride, w.activity, w.pauses)
-            println("%s: truth %.0f m | recorded %+.1f%% | old GPS %+.1f%% | replayed %+.1f%% | steps×stride %+.1f%%".format(
+            val (r, e) = replay(w.rawPoints, w.stepSamples.map { it.time to it.steps }, w.endTime, stride, w.activity, w.pauses)
+            println("%s: truth %.0f m | recorded %+.1f%% | old GPS %+.1f%% | replayed %+.1f%% | steps×stride %+.1f%% | stride %.3f→%.3f (true %.3f)".format(
                 name, truth, pctErr(w.distanceM, truth), pctErr(r.gpsOnlyM, truth), pctErr(r.distanceM, truth),
-                pctErr(w.steps * stride, truth)))
+                pctErr(w.steps * stride, truth), stride, r.strideM, truth / w.steps))
         }
     }
 }

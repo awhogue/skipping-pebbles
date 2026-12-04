@@ -76,13 +76,13 @@ class WorkoutEngine(
     private val points = mutableListOf<TrackPoint>()      // filtered route
     private val rawPoints = mutableListOf<TrackPoint>()   // every fix while running
     private val stepSamples = mutableListOf<StepSample>()
-    private val gpsFilter = GpsFilter(
-        accelSigma = when (activity) { ActivityType.RUN -> 1.5; ActivityType.BIKE -> 2.5; else -> 1.0 },
-        maxSpeed = when (activity) { ActivityType.RUN -> 8.0; ActivityType.BIKE -> 25.0; else -> 3.5 },
-    )
+    private val accelSigma = when (activity) { ActivityType.RUN -> 1.5; ActivityType.BIKE -> 2.5; else -> 1.0 }
+    private val maxSpeed = when (activity) { ActivityType.RUN -> 8.0; ActivityType.BIKE -> 25.0; else -> 3.5 }
+    private val gpsFilter = GpsFilter(accelSigma, maxSpeed)
     private var anchor: GpsFilter.Output? = null
     private val fusion: StepFusion? = if (activity.usesStepFusion)
         StepFusion(config.strideM, tolerance = if (activity == ActivityType.RUN) 0.15 else 0.10) else null
+    private val filterMaxAccuracy = if (fusion != null) MAX_FUSED_FIX_ACCURACY_M else MAX_FIX_ACCURACY_M
 
     // The previous raw-GPS method, kept for comparison in the saved workout.
     private var legacyAnchor: TrackPoint? = null
@@ -174,6 +174,9 @@ class WorkoutEngine(
         hadFix = true
         legacyDistance(p)
 
+        // With steps to fall back on, skip poor fixes: in cities they're mostly
+        // multipath excursions that would otherwise drag the track off course.
+        if (p.accuracy > filterMaxAccuracy) return
         val f = gpsFilter.update(p) ?: return
         val a = anchor
         if (a == null) {
@@ -186,7 +189,7 @@ class WorkoutEngine(
         anchor = f
         points += f.point
         if (fusion != null) {
-            fusion.onGps(d, p.accuracy, f.x, f.y, activeMs() / 1000.0)
+            fusion.onGps(d, p.accuracy, activeMs() / 1000.0)
             updateFused()
         } else {
             setDistance(distanceM + d)
@@ -316,10 +319,11 @@ class WorkoutEngine(
             activeSec = sec,
             distanceM = distanceM,
             steps = steps,
-            points = points.toList(),
+            // The drawn route: smoothed with hindsight; the live track if that fails.
+            points = GpsSmoother.smooth(rawPoints, accelSigma, maxSpeed, filterMaxAccuracy).ifEmpty { points.toList() },
             rawPoints = rawPoints.toList(),
             stepSamples = stepSamples.toList(),
-            strideM = config.strideM,
+            strideM = fusion?.strideM ?: config.strideM,
             gpsOnlyM = gpsOnlyM,
             splits = finalSplits,
             laps = finalLaps,
@@ -331,6 +335,8 @@ class WorkoutEngine(
         const val PACE_WINDOW_SEC = 30.0
         /** Fixes worse than this are ignored entirely (the Kalman filter down-weights the rest). */
         const val MAX_FIX_ACCURACY_M = 50f
+        /** Walks and runs (steps cover the gaps) are stricter. */
+        const val MAX_FUSED_FIX_ACCURACY_M = 25f
         /** Distance accrues once the smoothed position moves this far, so wiggles don't add up. */
         const val MIN_MOVE_M = 5.0
         const val MIN_PACE_SPAN_SEC = 10.0

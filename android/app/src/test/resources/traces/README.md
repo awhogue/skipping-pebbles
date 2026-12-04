@@ -16,3 +16,6 @@ current engine and prints how each method compares with the true distance.
 
 Each line shows: recorded distance, the old raw-GPS method, the current engine
 replayed, and plain steps × stride, all as % error vs. the truth.
+
+Everything in this folder except this README is gitignored: exported workouts contain
+personal locations (home, work).

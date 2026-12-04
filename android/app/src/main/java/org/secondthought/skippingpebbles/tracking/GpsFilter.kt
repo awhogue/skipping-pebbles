@@ -11,8 +11,14 @@ import kotlin.math.sqrt
  * rejects outliers:
  *  - fixes implying a speed no human could do for this activity, and
  *  - fixes too far from where the filter predicts us to be (innovation gate).
- * After [RESET_AFTER] consecutive rejections the filter restarts at the latest
- * fix, so a genuine jump (e.g. leaving a tunnel) is accepted.
+ * If the filter keeps rejecting fixes it may be the one that's wrong (bad
+ * first fix, leaving a tunnel), so it restarts at the latest fix when either
+ *  - the last [RESET_AFTER] rejected fixes form a plausible path of their own
+ *    (moving no faster than [maxSpeed], and none reporting a faster Doppler
+ *    speed), or
+ *  - nothing has been accepted for [GIVE_UP_SEC].
+ * Multipath excursions in cities glide away and back at implausible speed
+ * (and report it), so they stay rejected instead of becoming a spike.
  */
 class GpsFilter(
     /** Std-dev of acceleration in m/s²; higher follows turns faster but smooths less. */
@@ -28,7 +34,12 @@ class GpsFilter(
     private var initialized = false
     private var originSet = false  // origin stays fixed across resets so x/y stay comparable
     private var lastTime = 0L
-    private var rejects = 0
+    private val rejected = ArrayDeque<Rejected>()
+    /** Increments each time the filter (re)starts; fixes in one segment form a continuous track. */
+    var segment = 0
+        private set
+
+    private class Rejected(val x: Double, val y: Double, val time: Long, val fast: Boolean)
 
     // Per-axis state [pos, vel] and covariance [[p00, p01], [p01, p11]].
     private val ax = Axis()
@@ -66,7 +77,7 @@ class GpsFilter(
 
     fun reset() {
         initialized = false
-        rejects = 0
+        rejected.clear()
     }
 
     /** Returns the smoothed fix, or null if [p] was rejected as an outlier. */
@@ -83,7 +94,8 @@ class GpsFilter(
             ax.init(x, r); ay.init(y, r)
             lastTime = p.time
             initialized = true
-            rejects = 0
+            segment++
+            rejected.clear()
             return output(p)
         }
         val dt = (p.time - lastTime) / 1000.0
@@ -103,18 +115,32 @@ class GpsFilter(
         // 2) Innovation gate: distance vs combined predicted + measurement uncertainty.
         val predVar = ax.p00 + dt * (2 * ax.p01 + dt * ax.p11) + q * dt * dt * dt * dt / 4
         val gate = GATE_SIGMAS * sqrt(predVar + r)
-        if (implied > maxSpeed || dist > gate) {
-            if (++rejects >= RESET_AFTER) {
+        // 3) The fix's own Doppler speed is impossible: the receiver is tracking a
+        //    reflected signal (it reports the glide of the multipath excursion).
+        val fast = (p.speed ?: 0f) > maxSpeed
+        if (fast || implied > maxSpeed || dist > gate) {
+            rejected.addLast(Rejected(zx, zy, p.time, fast))
+            while (rejected.size > RESET_AFTER) rejected.removeFirst()
+            if (shouldRestart(p.time)) {
                 reset()
                 return update(p)
             }
             return null
         }
-        rejects = 0
+        rejected.clear()
         ax.predict(dt, q); ay.predict(dt, q)
         ax.update(zx, r); ay.update(zy, r)
         lastTime = p.time
         return output(p)
+    }
+
+    private fun shouldRestart(now: Long): Boolean {
+        if ((now - lastTime) / 1000.0 >= GIVE_UP_SEC) return true
+        if (rejected.size < RESET_AFTER || rejected.any { it.fast }) return false
+        val a = rejected.first()
+        val b = rejected.last()
+        val dt = (b.time - a.time) / 1000.0
+        return dt > 0 && sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y)) / dt <= maxSpeed
     }
 
     private fun output(src: TrackPoint): Output {
@@ -132,5 +158,6 @@ class GpsFilter(
         const val MIN_ACCURACY_M = 3.0
         const val GATE_SIGMAS = 4.0
         const val RESET_AFTER = 8
+        const val GIVE_UP_SEC = 60.0
     }
 }

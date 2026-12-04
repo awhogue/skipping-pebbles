@@ -103,8 +103,8 @@ fun SettingsScreen(settings: Settings, hcGranted: Boolean, onRequestHealthConnec
             SectionHeader("Steps per ${units.label}")
             Text(
                 "Used to check GPS distance against your watch's steps, and for treadmill distance. " +
-                    "Walk and Run update automatically from GPS in open areas; treadmill values update " +
-                    "when you correct a treadmill workout's distance.",
+                    "Walk and Run are a starting point: each workout fine-tunes its own stride from GPS. " +
+                    "Treadmill values update when you correct a treadmill workout's distance.",
                 color = Muted,
             )
             listOf(

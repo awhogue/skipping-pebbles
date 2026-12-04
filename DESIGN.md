@@ -99,13 +99,28 @@ The phone pushes state on every change and every 5 s while running. The watch re
 ## Distance (outdoor)
 
 1. **Smoothing** (`GpsFilter`): constant-velocity Kalman filter per axis, weighted by each fix's reported
-   accuracy; rejects impossible speeds and fixes far outside the predicted position (resets after 8 rejects).
-   Distance accrues only when the smoothed position moves ≥ 5 m, so jitter doesn't add up.
+   accuracy. Rejects fixes that imply an impossible speed, report an impossible Doppler speed, or fall far
+   outside the predicted position. It restarts at the latest fix only if the last 8 rejected fixes form a
+   plausible path of their own, or nothing was accepted for 60 s. City multipath excursions glide 100+ m
+   away and back at 5–20 m/s (and report it), so they stay rejected. Walks/runs also ignore fixes worse than
+   25 m (steps cover the gap). Distance accrues only when the smoothed position moves ≥ 5 m.
 2. **Step cross-check** (`StepFusion`, walk/run only): GPS distance is compared with watch steps × stride in
-   windows of ≥ 50 steps: `fused = q·clamp(gps, ±tol of stepDist) + (1−q)·stepDist`, where `q` is GPS quality
-   from mean accuracy (1 at ≤ 5 m, 0 at ≥ 15 m) and tol is 10% walking / 15% running. Urban-canyon multipath
-   (slow, correlated drift that smoothing can't remove) therefore leans on steps. Straight, accurate windows
-   recalibrate the stride from start-to-end displacement; the learned stride is saved per activity.
-3. Every raw fix (with Doppler speed) and every step batch is saved with the workout and can be exported
-   (GPX / JSON). `DistanceAccuracyTest` replays exported workouts against known distances for tuning.
+   windows of ≥ 50 steps: `fused = q·clamp(gps, stepDist·(1−25%), stepDist·(1+tol)) + (1−q)·stepDist`,
+   where `q` is GPS quality from mean accuracy (1 at ≤ 5 m, 0 at ≥ 15 m) and tol is 10% walking / 15%
+   running. The band is asymmetric: GPS error almost always adds distance, while steps without moving
+   (waiting at lights, a dog stopping to sniff) are common. Reported accuracy can't be trusted downtown
+   (4–7 m while 100+ m off), so the clamp does most of the work there.
+   **Stride is learned per workout**: windows with q ≥ 0.5 whose GPS/steps is within ±25% of the current
+   estimate are pooled, `stride = (100·configured + ΣGPS) / (100 + Σsteps)`. Stride varies with pace and
+   activity, so it isn't carried over; the configured steps/mi is only the starting point.
+3. **Drawn route** (`GpsSmoother`): after the workout, the raw fixes are re-run through the same gates and a
+   Rauch–Tung–Striebel smoother (forward Kalman + backward pass), so positions use later fixes too.
+4. Every raw fix (with Doppler speed) and every step batch is saved with the workout and can be exported
+   (GPX / JSON). `DistanceAccuracyTest` replays exported workouts in `src/test/resources/traces` (gitignored:
+   they contain personal locations) against known distances.
+
+   | Recorded walk | True | GPS only | Steps × configured stride | App |
+   | --- | --- | --- | --- | --- |
+   | Lower Manhattan, 30 min | 1.86 mi | +17% | +3% | −0.9% (stride learned 0.953 vs true 0.957 m) |
+   | Suburban dog walk, 22 min | 1.21 mi | +0.5% | +11% | −0.5% (stride learned 0.905 vs true 0.888 m) |
 

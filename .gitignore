@@ -22,3 +22,7 @@ keystore.properties
 /skipping-pebbles-*.pbw
 *.apk
 *.aab
+
+# Recorded workouts contain personal locations; keep them local.
+android/app/src/test/resources/traces/*
+!android/app/src/test/resources/traces/README.md
