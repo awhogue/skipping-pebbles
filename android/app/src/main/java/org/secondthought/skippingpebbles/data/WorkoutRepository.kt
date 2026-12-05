@@ -77,6 +77,7 @@ class WorkoutRepository private constructor(context: Context) {
             put("points", pointsToJson(w.points))
             put("raw", pointsToJson(w.rawPoints))
             put("stepSamples", JSONArray().apply { w.stepSamples.forEach { put(JSONArray().put(it.time).put(it.steps)) } })
+            put("distSamples", JSONArray().apply { w.distanceSamples.forEach { (t, m) -> put(JSONArray().put(t).put(Math.round(m * 10) / 10.0)) } })
         }
 
         // Compact point encoding: [t, lat, lon, alt|null, acc, speed|null]
@@ -100,6 +101,9 @@ class WorkoutRepository private constructor(context: Context) {
             val stepSamples = if (!withPoints) emptyList() else o.optJSONArray("stepSamples")?.let { a ->
                 (0 until a.length()).map { a.getJSONArray(it).let { s -> StepSample(s.getLong(0), s.getLong(1)) } }
             } ?: emptyList()
+            val distSamples = if (!withPoints) emptyList() else o.optJSONArray("distSamples")?.let { a ->
+                (0 until a.length()).map { a.getJSONArray(it).let { s -> s.getLong(0) to s.getDouble(1) } }
+            } ?: emptyList()
             val pauses = o.optJSONArray("pauses")?.let { a ->
                 (0 until a.length()).map { a.getJSONArray(it).let { p -> p.getLong(0) to p.getLong(1) } }
             } ?: emptyList()
@@ -115,6 +119,7 @@ class WorkoutRepository private constructor(context: Context) {
                 points = pts,
                 rawPoints = raw,
                 stepSamples = stepSamples,
+                distanceSamples = distSamples,
                 strideM = o.optDouble("strideM", 0.0),
                 gpsOnlyM = o.optDouble("gpsOnlyM", 0.0),
                 splits = splitsFromJson(o.optJSONArray("splits")),

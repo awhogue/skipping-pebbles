@@ -124,3 +124,12 @@ The phone pushes state on every change and every 5 s while running. The watch re
    | Lower Manhattan, 30 min | 1.86 mi | +17% | +3% | −0.9% (stride learned 0.953 vs true 0.957 m) |
    | Suburban dog walk, 22 min | 1.21 mi | +0.5% | +11% | −0.5% (stride learned 0.905 vs true 0.888 m) |
 
+## Post-workout charts
+
+`WorkoutProfile` builds pace and elevation over distance for the detail screen (`ProfileChart`).
+Pace comes from the engine's distance timeline (`Workout.distanceSamples`, every 5 s), i.e. the same
+step-checked distance as the summary; downtown, the GPS route alone shows 5:00/mi bursts on a walk.
+Workouts recorded before the timeline existed (1.1–1.3) rebuild it by replaying raw fixes and steps
+(`WorkoutReplay`); 1.0 workouts fall back to the GPS route. Elevation is the route's GPS altitude
+(WGS84, not sea level), smoothed over ±60 m and shown relative to the start; gain/loss use 3 m hysteresis.
+

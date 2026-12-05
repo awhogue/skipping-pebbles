@@ -90,7 +90,9 @@ class MainActivity : ComponentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         intent?.getStringExtra(WorkoutService.EXTRA_WORKOUT_ID)?.let {
-            screen = Screen.Detail(it, promptCorrection = true)
+            screen = Screen.Detail(it, promptCorrection = intent.getBooleanExtra(WorkoutService.EXTRA_PROMPT_CORRECTION, false))
+            // Handled once; don't reopen it if the activity is recreated.
+            intent.removeExtra(WorkoutService.EXTRA_WORKOUT_ID)
         }
     }
 

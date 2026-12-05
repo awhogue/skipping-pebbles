@@ -76,6 +76,7 @@ class WorkoutEngine(
     private val points = mutableListOf<TrackPoint>()      // filtered route
     private val rawPoints = mutableListOf<TrackPoint>()   // every fix while running
     private val stepSamples = mutableListOf<StepSample>()
+    private val distanceSamples = mutableListOf<Pair<Long, Double>>()
     private val accelSigma = when (activity) { ActivityType.RUN -> 1.5; ActivityType.BIKE -> 2.5; else -> 1.0 }
     private val maxSpeed = when (activity) { ActivityType.RUN -> 8.0; ActivityType.BIKE -> 25.0; else -> 3.5 }
     private val gpsFilter = GpsFilter(accelSigma, maxSpeed)
@@ -246,6 +247,8 @@ class WorkoutEngine(
             paceWindow.addLast(sec to distanceM)
             while (paceWindow.size > 2 && sec - paceWindow.first().first > PACE_WINDOW_SEC) paceWindow.removeFirst()
             updateSmoothSpeed()
+            if (sec - (distanceSamples.lastOrNull()?.first ?: -DISTANCE_SAMPLE_SEC) >= DISTANCE_SAMPLE_SEC)
+                distanceSamples += sec.toLong() to distanceM
             if (config.readoutEverySec > 0 && sec >= nextReadoutSec) {
                 while (nextReadoutSec <= sec) nextReadoutSec += config.readoutEverySec
                 pendingEvents += EngineEvent.ReadoutDue
@@ -323,6 +326,7 @@ class WorkoutEngine(
             points = GpsSmoother.smooth(rawPoints, accelSigma, maxSpeed, filterMaxAccuracy).ifEmpty { points.toList() },
             rawPoints = rawPoints.toList(),
             stepSamples = stepSamples.toList(),
+            distanceSamples = distanceSamples + (sec to distanceM),
             strideM = fusion?.strideM ?: config.strideM,
             gpsOnlyM = gpsOnlyM,
             splits = finalSplits,
@@ -333,6 +337,8 @@ class WorkoutEngine(
 
     companion object {
         const val PACE_WINDOW_SEC = 30.0
+        /** How often the distance timeline (for charts) is sampled. */
+        const val DISTANCE_SAMPLE_SEC = 5L
         /** Fixes worse than this are ignored entirely (the Kalman filter down-weights the rest). */
         const val MAX_FIX_ACCURACY_M = 50f
         /** Walks and runs (steps cover the gaps) are stricter. */

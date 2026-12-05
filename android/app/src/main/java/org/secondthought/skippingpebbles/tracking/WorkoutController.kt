@@ -65,6 +65,7 @@ object WorkoutController {
             pushToWatch(force = true)
             return
         }
+        WorkoutService.cancelWorkoutSaved(app)
         val units = settings.units
         val cfg = EngineConfig(
             units = units,
@@ -128,7 +129,7 @@ object WorkoutController {
             scope.launch {
                 WorkoutRepository.get(app).save(workout)
                 _lastSaved.value = workout
-                if (workout.activity.indoor) WorkoutService.notifyTreadmillCorrection(app, workout)
+                WorkoutService.notifyWorkoutSaved(app, workout)
                 syncHealthConnect(workout)
             }
         } else {

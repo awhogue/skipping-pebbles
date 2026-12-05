@@ -50,9 +50,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.secondthought.skippingpebbles.data.Format
 import org.secondthought.skippingpebbles.data.WorkoutExport
+import org.secondthought.skippingpebbles.data.WorkoutProfile
+import org.secondthought.skippingpebbles.tracking.WorkoutReplay
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.secondthought.skippingpebbles.data.usesStepFusion
 import org.secondthought.skippingpebbles.data.Units
 import org.secondthought.skippingpebbles.data.Workout
+import org.secondthought.skippingpebbles.ui.theme.Background
 import org.secondthought.skippingpebbles.ui.theme.Muted
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,6 +78,11 @@ fun DetailScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var mapExpanded by remember { mutableStateOf(false) }
+    val profile by produceState<WorkoutProfile?>(null, w) {
+        // Replaying an older workout to rebuild its distance timeline takes a moment.
+        value = withContext(Dispatchers.Default) { WorkoutProfile.of(w, WorkoutReplay.distanceSamples(w)) }
+    }
+    val scroll = rememberScrollState()
     val context = LocalContext.current
 
     Scaffold(
@@ -95,7 +106,9 @@ fun DetailScreen(
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                // Transparent over the map; solid once content scrolls underneath.
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = if (scroll.value > 0) Background else Color.Transparent),
             )
         },
     ) { pad ->
@@ -113,7 +126,7 @@ fun DetailScreen(
                 }
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             if (w.points.size >= 2) {
                 Box(Modifier.fillMaxWidth().height(380.dp)) {
                     RouteMap(w.points, Modifier.fillMaxSize(), interactive = false)
@@ -150,6 +163,8 @@ fun DetailScreen(
                     }
                     Text(parts.joinToString(" · ") + " ${units.label}", color = Muted, modifier = Modifier.padding(top = 4.dp))
                 }
+
+                profile?.let { ProfileCharts(it, units) }
 
                 if (w.activity.indoor) {
                     OutlinedButton(onClick = { showCorrect = true }, Modifier.padding(top = 8.dp)) {
@@ -211,5 +226,77 @@ fun DetailScreen(
             confirmButton = { Button(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun ProfileCharts(p: WorkoutProfile, units: Units) {
+    var selected by remember(p) { mutableStateOf<Double?>(null) }
+    val xMax = p.totalM
+    val xTicks = niceTicks(0.0, xMax / units.meters, 4).filter { it > 0 }.map { it * units.meters }
+    val xLabel = { m: Double ->
+        val v = m / units.meters
+        (if (v >= 10 || v == Math.floor(v)) "%.0f" else "%.1f").format(Locale.US, v) + " " + units.label
+    }
+
+    // Pace in seconds per unit; robust range so a stop or GPS blip doesn't flatten the line.
+    val pace = p.pace.map { (x, spm) -> x to spm?.let { it * units.meters } }
+    val sorted = pace.mapNotNull { it.second }.sorted()
+    if (sorted.size >= 10) {
+        val lo = sorted[sorted.size / 20]
+        val hi = sorted[sorted.size * 19 / 20]
+        val stepSec = listOf(15.0, 30.0, 60.0, 120.0, 300.0, 600.0).first { (hi - lo) / it <= 4 }
+        val yLo = Math.floor(lo / stepSec) * stepSec
+        val yHi = Math.ceil(hi / stepSec) * stepSec
+        val ticks = generateSequence(yLo) { it + stepSec }.takeWhile { it <= yHi + 1e-6 }.toList()
+        SectionHeader("Pace")
+        ProfileChart(
+            title = "",
+            summary = "${units.paceLabel} · drag to inspect",
+            points = pace,
+            xMax = xMax,
+            yRange = yLo..(if (yHi > yLo) yHi else yLo + stepSec),
+            yTicks = ticks,
+            yLabel = { Format.pace(it.toLong()) },
+            xLabel = xLabel,
+            xReadout = { "%.2f %s".format(Locale.US, it / units.meters, units.label) },
+            xTicks = xTicks,
+            color = PaceColor,
+            invertY = true,
+            selectedX = selected,
+            onSelect = { selected = it },
+        )
+    }
+
+    if (p.elevation.isNotEmpty()) {
+        val toUnit = if (units == Units.MILES) 3.28084 else 1.0
+        val uLabel = if (units == Units.MILES) "ft" else "m"
+        val elev = p.elevation.map { (x, m) -> x to m * toUnit }
+        val lo = elev.minOf { it.second!! }
+        val hi = elev.maxOf { it.second!! }
+        // At least 30 ft / 10 m of range, so a flat route looks flat.
+        val minSpan = 10 * toUnit
+        val mid = (lo + hi) / 2
+        val yLo = minOf(lo, mid - minSpan / 2)
+        val yHi = maxOf(hi, mid + minSpan / 2)
+        SectionHeader("Elevation")
+        ProfileChart(
+            title = "",
+            summary = "↑ %.0f  ↓ %.0f %s".format(Locale.US, p.gainM * toUnit, p.lossM * toUnit, uLabel),
+            points = elev,
+            xMax = xMax,
+            yRange = yLo..yHi,
+            yTicks = niceTicks(yLo, yHi, 3),
+            yLabel = { if (kotlin.math.abs(it) < 0.5) "0 $uLabel" else "%+.0f %s".format(Locale.US, it, uLabel) },
+            xLabel = xLabel,
+            xReadout = { "%.2f %s".format(Locale.US, it / units.meters, units.label) },
+            xTicks = xTicks,
+            color = ElevationColor,
+            invertY = false,
+            selectedX = selected,
+            onSelect = { selected = it },
+        )
+        Text("Relative to the start. GPS altitude is approximate.", color = Muted, fontSize = 13.sp,
+            modifier = Modifier.padding(top = 4.dp))
     }
 }

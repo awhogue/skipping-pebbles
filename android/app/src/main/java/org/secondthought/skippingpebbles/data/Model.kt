@@ -56,6 +56,7 @@ data class Workout(
     val stepSamples: List<StepSample> = emptyList(),
     val strideM: Double = 0.0,      // stride at start (for replaying the workout)
     val gpsOnlyM: Double = 0.0,     // distance by the old raw-GPS method, for comparison
+    val distanceSamples: List<Pair<Long, Double>> = emptyList(), // (active sec, meters) every few seconds, for charts
     val splits: List<Split> = emptyList(),   // per whole unit (mile/km)
     val laps: List<Split> = emptyList(),     // auto + manual laps
     val pauses: List<Pair<Long, Long>> = emptyList(), // epoch millis ranges

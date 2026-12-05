@@ -140,10 +140,11 @@ class WorkoutService : LifecycleService() {
         const val CHANNEL_WORKOUT = "workout"
         const val CHANNEL_ALERTS = "alerts"
         const val NOTIF_ID = 1
-        const val NOTIF_TREADMILL = 2
+        const val NOTIF_SAVED = 2
         const val ACTION_TOGGLE_PAUSE = "toggle_pause"
         const val ACTION_STOP = "stop"
         const val EXTRA_WORKOUT_ID = "workout_id"
+        const val EXTRA_PROMPT_CORRECTION = "prompt_correction"
 
         fun start(context: Context) {
             try {
@@ -181,21 +182,40 @@ class WorkoutService : LifecycleService() {
             runCatching { context.getSystemService(NotificationManager::class.java).notify(3, n) }
         }
 
-        fun notifyTreadmillCorrection(context: Context, w: Workout) {
+        /**
+         * After a workout is saved: a quiet notification with its stats that stays until
+         * swiped away (or the next workout starts). Tapping opens the workout; for a
+         * treadmill workout, with the prompt to enter the treadmill's distance.
+         */
+        fun notifyWorkoutSaved(context: Context, w: Workout) {
             createChannels(context)
-            val intent = Intent(context, MainActivity::class.java).putExtra(EXTRA_WORKOUT_ID, w.id)
+            val intent = Intent(context, MainActivity::class.java)
+                .putExtra(EXTRA_WORKOUT_ID, w.id)
+                .putExtra(EXTRA_PROMPT_CORRECTION, w.activity.indoor)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             val pi = PendingIntent.getActivity(context, 10, intent,
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             val u = org.secondthought.skippingpebbles.data.Settings(context).units
-            val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+            val stats = "${Format.distance(w.distanceM, u)} ${u.label}  ·  ${Format.duration(w.activeSec)}  ·  " +
+                "${Format.pace(w.avgPaceSecPerUnit(u))} /${u.label}"
+            val detail = if (w.activity.indoor) "$stats\nTap to enter the treadmill's distance." else
+                stats + (if (w.steps > 0) "\n${w.steps} steps" else "")
+            val n = NotificationCompat.Builder(context, CHANNEL_WORKOUT)
                 .setSmallIcon(R.drawable.ic_stat_workout)
-                .setContentTitle("Treadmill workout saved")
-                .setContentText("Estimated ${Format.distance(w.distanceM, u)} ${u.label}. Tap to enter the treadmill's distance.")
+                .setContentTitle("${w.activity.label} saved")
+                .setContentText(stats)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+                .setCategory(NotificationCompat.CATEGORY_WORKOUT)
+                .setWhen(w.endTime)
+                .setShowWhen(true)
+                .setSilent(true)
                 .setContentIntent(pi)
-                .setAutoCancel(true)
                 .build()
-            runCatching { context.getSystemService(NotificationManager::class.java).notify(NOTIF_TREADMILL, n) }
+            runCatching { context.getSystemService(NotificationManager::class.java).notify(NOTIF_SAVED, n) }
+        }
+
+        fun cancelWorkoutSaved(context: Context) {
+            context.getSystemService(NotificationManager::class.java).cancel(NOTIF_SAVED)
         }
     }
 }
