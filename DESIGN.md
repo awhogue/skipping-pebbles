@@ -43,11 +43,13 @@ If the phone reports a workout already in progress, the menu is skipped.
 | SELECT | Pause | Resume |
 | Long SELECT | Stop… | Stop… |
 | UP | Lap | Lap |
+| Long UP | Switch mi/km | Switch mi/km |
 | DOWN | Cycle third metric | Cycle third metric |
 | BACK | Leave the app (workout continues on the phone) | same |
 
 "Stop…" opens a confirm screen: **Save** (select), **Discard** (long-down), **Back** to cancel.
-After Save, the watch shows a brief summary, then returns to the menu.
+After Save, the watch shows the summary until BACK/SELECT (long UP switches units there too). It survives
+leaving and reopening the app, and closes by itself when the next workout starts.
 
 ## AppMessage protocol
 
@@ -55,7 +57,7 @@ All integers. Distances are sent pre-formatted as **hundredths of the user's uni
 
 | Key | Dir | Type | Meaning |
 |---|---|---|---|
-| `CMD` | W→P | uint8 | 1 START, 2 PAUSE, 3 RESUME, 4 STOP_SAVE, 5 STOP_DISCARD, 6 LAP, 7 HELLO |
+| `CMD` | W→P | uint8 | 1 START, 2 PAUSE, 3 RESUME, 4 STOP_SAVE, 5 STOP_DISCARD, 6 LAP, 7 HELLO, 8 UNITS (with `UNITS` = new value) |
 | `ACTIVITY` | both | uint8 | Activity index (sent with START; echoed in state) |
 | `STEPS` | W→P | uint32 | Steps since the workout started (sent every 5 s while running) |
 | `STATE` | P→W | uint8 | 0 IDLE, 1 RUNNING, 2 PAUSED |
@@ -64,7 +66,7 @@ All integers. Distances are sent pre-formatted as **hundredths of the user's uni
 | `PACE` | P→W | uint32 | Current pace, sec per unit (0 = unknown) |
 | `AVG_PACE` | P→W | uint32 | Average pace, sec per unit |
 | `LAP_TIME` | P→W | uint32 | Seconds into the current lap |
-| `UNITS` | P→W | uint8 | 0 mi, 1 km |
+| `UNITS` | both | uint8 | 0 mi, 1 km (W→P only with CMD 8) |
 | `FLAGS` | P→W | uint8 | bit0 GPS acquiring, bit1 GPS lost |
 | `PHONE_STEPS` | P→W | uint32 | Phone's step total (lets the watch resume its count after an app restart) |
 

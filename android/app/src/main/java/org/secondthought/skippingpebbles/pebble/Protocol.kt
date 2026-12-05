@@ -26,4 +26,6 @@ object Protocol {
     const val CMD_STOP_DISCARD = 5
     const val CMD_LAP = 6
     const val CMD_HELLO = 7
+    /** Switch units; KEY_UNITS carries the new value (0 mi, 1 km). */
+    const val CMD_UNITS = 8
 }

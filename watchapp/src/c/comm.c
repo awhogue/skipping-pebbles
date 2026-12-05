@@ -37,6 +37,7 @@ static void prv_pump(void) {
   if (cmd) dict_write_uint8(it, MESSAGE_KEY_CMD, cmd);
   dict_write_uint8(it, MESSAGE_KEY_ACTIVITY, g_model.activity);
   dict_write_uint32(it, MESSAGE_KEY_STEPS, g_model.steps);
+  if (cmd == CMD_UNITS) dict_write_uint8(it, MESSAGE_KEY_UNITS, g_model.units);
   if (app_message_outbox_send() == APP_MSG_OK) {
     s_in_flight = true;
   } else {

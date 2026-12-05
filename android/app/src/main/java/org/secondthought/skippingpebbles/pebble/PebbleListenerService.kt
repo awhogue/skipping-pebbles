@@ -40,6 +40,9 @@ class PebbleListenerService : BasePebbleListenerService() {
                 Protocol.CMD_STOP_DISCARD -> WorkoutController.stop(save = false)
                 Protocol.CMD_LAP -> WorkoutController.lap()
                 Protocol.CMD_HELLO -> WorkoutController.onWatchHello()
+                Protocol.CMD_UNITS -> data[Protocol.KEY_UNITS]?.asLong()?.toInt()?.let {
+                    WorkoutController.setUnits(org.secondthought.skippingpebbles.data.Units.entries.getOrElse(it) { org.secondthought.skippingpebbles.data.Units.MILES })
+                }
             }
         }
         return ReceiveResult.Ack

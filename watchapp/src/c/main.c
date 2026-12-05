@@ -36,6 +36,7 @@ static void prv_init(void) {
 #endif
   menu_window_push();
   if (g_model.state != WS_IDLE) workout_window_push();
+  else if (model_summary_pending()) summary_window_push();  // last workout's stats, until dismissed
 #ifdef DEMO
   if (DEMO_SCREEN == 2) summary_window_push();
 #endif

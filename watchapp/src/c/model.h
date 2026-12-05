@@ -7,7 +7,7 @@
 typedef enum { ACT_RUN = 0, ACT_WALK, ACT_BIKE, ACT_TREAD_RUN, ACT_TREAD_WALK, ACT_COUNT } Activity;
 typedef enum { WS_IDLE = 0, WS_RUNNING = 1, WS_PAUSED = 2 } WorkoutState;
 typedef enum {
-  CMD_START = 1, CMD_PAUSE, CMD_RESUME, CMD_STOP_SAVE, CMD_STOP_DISCARD, CMD_LAP, CMD_HELLO
+  CMD_START = 1, CMD_PAUSE, CMD_RESUME, CMD_STOP_SAVE, CMD_STOP_DISCARD, CMD_LAP, CMD_HELLO, CMD_UNITS
 } Command;
 typedef enum { M_PACE = 0, M_AVG_PACE, M_STEPS, M_LAP, M_COUNT } ThirdMetric;
 
@@ -44,6 +44,13 @@ bool model_phone_ok(void);
 void model_start(uint8_t activity);
 void model_set_state(uint8_t state);
 void model_reset(void);
+
+// Switch miles <-> km, converting the displayed stats locally (phone confirms).
+void model_toggle_units(void);
+
+// Whether the post-workout summary is still up (survives leaving the app).
+bool model_summary_pending(void);
+void model_set_summary_pending(bool pending);
 
 // Poll step counter; returns true if steps changed.
 bool model_update_steps(void);

@@ -39,6 +39,8 @@ object WorkoutController {
     private var engine: WorkoutEngine? = null
     private var tickJob: Job? = null
     private var lastWatchSync = 0L
+    /** Final stats of the last workout, so the watch's summary can switch units afterwards. */
+    private var lastFinal: Snapshot? = null
 
     private val _snapshot = MutableStateFlow<Snapshot?>(null)
     /** Live stats; null when no workout is in progress. */
@@ -66,6 +68,7 @@ object WorkoutController {
             return
         }
         WorkoutService.cancelWorkoutSaved(app)
+        lastFinal = null
         val units = settings.units
         val cfg = EngineConfig(
             units = units,
@@ -120,6 +123,7 @@ object WorkoutController {
         tickJob?.cancel()
         val last = e.snapshot()
         val workout = e.finish()
+        lastFinal = if (save) last.copy(state = WorkoutState.IDLE) else null
         watch.send(last.copy(state = WorkoutState.IDLE))
         _snapshot.value = null
         val a = announcer
@@ -138,6 +142,19 @@ object WorkoutController {
         WorkoutService.stop(app)
         // Let the final utterance finish before releasing TTS.
         scope.launch { delay(8000); a?.shutdown() }
+    }
+
+    /** Long-press UP on the watch: switch miles/kilometers everywhere. */
+    fun setUnits(u: org.secondthought.skippingpebbles.data.Units) {
+        settings.units = u
+        val e = engine
+        if (e != null) {
+            e.units = u
+            publish(forceWatch = true)
+        } else {
+            val f = lastFinal
+            if (f != null) { lastFinal = f.withUnits(u); watch.send(lastFinal!!) } else watch.sendIdle(u.ordinal)
+        }
     }
 
     fun onWatchSteps(steps: Long) {

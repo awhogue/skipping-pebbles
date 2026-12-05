@@ -148,6 +148,14 @@ static void prv_up(ClickRecognizerRef r, void *ctx) {
   layer_mark_dirty(s_canvas);
 }
 
+static void prv_toggle_units(ClickRecognizerRef r, void *ctx) {
+  model_toggle_units();
+  comm_send_cmd(CMD_UNITS);
+  vibes_short_pulse();
+  workout_window_refresh();
+  summary_window_refresh();
+}
+
 static void prv_down(ClickRecognizerRef r, void *ctx) {
   s_metric = (s_metric + 1) % M_COUNT;
   layer_mark_dirty(s_canvas);
@@ -162,6 +170,7 @@ static void prv_workout_clicks(void *ctx) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_select);
   window_long_click_subscribe(BUTTON_ID_SELECT, 700, prv_long_select, NULL);
   window_single_click_subscribe(BUTTON_ID_UP, prv_up);
+  window_long_click_subscribe(BUTTON_ID_UP, 700, prv_toggle_units, NULL);
   window_single_click_subscribe(BUTTON_ID_DOWN, prv_down);
   window_single_click_subscribe(BUTTON_ID_BACK, prv_back);
 }
@@ -331,7 +340,7 @@ void confirm_window_push(void) {
 
 static Window *s_summary_window;
 static Layer *s_summary_layer;
-static AppTimer *s_summary_timer;
+static bool s_summary_dismissed;  // closed by the user (vs. app exit or a new workout)
 
 static void prv_summary_draw(Layer *layer, GContext *ctx) {
   GRect b = layer_get_bounds(layer);
@@ -358,16 +367,30 @@ static void prv_summary_draw(Layer *layer, GContext *ctx) {
   }
 }
 
-static void prv_summary_close(void *ctx) {
-  s_summary_timer = NULL;
+// The summary stays up until dismissed (BACK/SELECT) or a new workout starts,
+// and comes back if the app is closed and reopened before then.
+static void prv_summary_click(ClickRecognizerRef r, void *ctx) {
+  model_set_summary_pending(false);
+  model_reset();
+  s_summary_dismissed = true;
   if (s_summary_window) window_stack_remove(s_summary_window, true);
 }
-
-static void prv_summary_click(ClickRecognizerRef r, void *ctx) { prv_summary_close(NULL); }
 
 static void prv_summary_clicks(void *ctx) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_summary_click);
   window_single_click_subscribe(BUTTON_ID_BACK, prv_summary_click);
+  window_long_click_subscribe(BUTTON_ID_UP, 700, prv_toggle_units, NULL);
+}
+
+void summary_window_refresh(void) {
+  if (s_summary_layer) layer_mark_dirty(s_summary_layer);
+}
+
+bool summary_window_is_shown(void) { return s_summary_window != NULL; }
+
+void summary_window_close_for_new_workout(void) {
+  model_set_summary_pending(false);
+  if (s_summary_window) window_stack_remove(s_summary_window, false);
 }
 
 static void prv_summary_load(Window *w) {
@@ -375,18 +398,16 @@ static void prv_summary_load(Window *w) {
   s_summary_layer = layer_create(layer_get_bounds(root));
   layer_set_update_proc(s_summary_layer, prv_summary_draw);
   layer_add_child(root, s_summary_layer);
-  s_summary_timer = app_timer_register(15000, prv_summary_close, NULL);
+  model_set_summary_pending(true);
 }
 
 static void prv_summary_unload(Window *w) {
-  if (s_summary_timer) app_timer_cancel(s_summary_timer);
-  s_summary_timer = NULL;
   layer_destroy(s_summary_layer);
   s_summary_layer = NULL;
   window_destroy(w);
   s_summary_window = NULL;
-  model_reset();
-  if (!s_menu_window) menu_window_push();
+  if (s_summary_dismissed && !s_menu_window) menu_window_push();
+  s_summary_dismissed = false;
 }
 
 void summary_window_push(void) {
@@ -403,6 +424,7 @@ void summary_window_push(void) {
 void ui_on_phone_update(bool state_changed, bool has_stats) {
   if (state_changed) {
     if (g_model.state != WS_IDLE && !s_workout_window && !s_confirm_window) {
+      summary_window_close_for_new_workout();
       workout_window_push();
     } else if (g_model.state == WS_IDLE && s_workout_window) {
       if (s_confirm_window) window_stack_remove(s_confirm_window, false);
@@ -419,7 +441,7 @@ void ui_on_phone_update(bool state_changed, bool has_stats) {
     }
   }
   workout_window_refresh();
-  if (s_summary_layer) layer_mark_dirty(s_summary_layer);
+  summary_window_refresh();
 }
 
 void ui_init_fonts(void) {

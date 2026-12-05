@@ -43,6 +43,13 @@ data class Snapshot(
     val gpsLost: Boolean,
 ) {
     val flags: Int get() = (if (gpsAcquiring) 1 else 0) or (if (gpsLost) 2 else 0)
+
+    /** The same stats in other units (paces are per unit; distances are meters). */
+    fun withUnits(u: Units): Snapshot {
+        if (u == units) return this
+        val f = u.meters / units.meters
+        return copy(units = u, paceSecPerUnit = (paceSecPerUnit * f).toLong(), avgPaceSecPerUnit = (avgPaceSecPerUnit * f).toLong())
+    }
 }
 
 sealed interface EngineEvent {
@@ -76,6 +83,8 @@ class WorkoutEngine(
     private val points = mutableListOf<TrackPoint>()      // filtered route
     private val rawPoints = mutableListOf<TrackPoint>()   // every fix while running
     private val stepSamples = mutableListOf<StepSample>()
+    /** Display units; can change mid-workout (long-press UP on the watch). */
+    var units: Units = config.units
     private val distanceSamples = mutableListOf<Pair<Long, Double>>()
     private val accelSigma = when (activity) { ActivityType.RUN -> 1.5; ActivityType.BIKE -> 2.5; else -> 1.0 }
     private val maxSpeed = when (activity) { ActivityType.RUN -> 8.0; ActivityType.BIKE -> 25.0; else -> 3.5 }
@@ -215,7 +224,7 @@ class WorkoutEngine(
     }
 
     private fun setDistance(newM: Double) {
-        val unitM = config.units.meters
+        val unitM = units.meters
         // Whole-unit splits (interpolated time).
         val sec = activeMs() / 1000.0
         var nextSplit = (splits.size + 1) * unitM
@@ -276,12 +285,12 @@ class WorkoutEngine(
     fun currentPace(): Long {
         val v = smoothSpeed ?: return 0
         if (v < MIN_MOVING_SPEED) return 0  // standing still: show --:--
-        return (config.units.meters / v).toLong()
+        return (units.meters / v).toLong()
     }
 
     fun avgPace(): Long {
         if (distanceM < 10) return 0
-        return (activeMs() / 1000.0 / distanceM * config.units.meters).toLong()
+        return (activeMs() / 1000.0 / distanceM * units.meters).toLong()
     }
 
     fun snapshot(): Snapshot {
@@ -290,7 +299,7 @@ class WorkoutEngine(
         return Snapshot(
             state = state,
             activity = activity,
-            units = config.units,
+            units = units,
             activeSec = sec,
             distanceM = distanceM,
             paceSecPerUnit = currentPace(),

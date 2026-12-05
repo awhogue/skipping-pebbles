@@ -30,7 +30,7 @@ Paste-ready plain text: `store/pebble-description.txt`. Summary:
 > On the watch:
 > • Start, pause, resume and finish workouts with the buttons — no need to touch your phone
 > • Large distance and time, plus current pace, average pace, steps or lap time (press Down to switch)
-> • Press Up to mark a lap
+> • Press Up to mark a lap; hold Up to switch between miles and kilometers
 > • Treadmill mode estimates distance from your watch's step count
 >
 > On the phone:

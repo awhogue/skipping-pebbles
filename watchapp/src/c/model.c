@@ -3,6 +3,7 @@
 #define PERSIST_KEY_MODEL 1
 #define PERSIST_VERSION_KEY 2
 #define PERSIST_VERSION 1
+#define PERSIST_KEY_SUMMARY 3
 
 Model g_model;
 
@@ -112,3 +113,22 @@ void fmt_dist(char *buf, size_t n, uint32_t c) {
 }
 
 const char *unit_label(void) { return g_model.units ? "km" : "mi"; }
+
+void model_toggle_units(void) {
+  // 1 mi = 1.609344 km. Integer math: x * 1609344 / 1000000 and back.
+  bool to_km = g_model.units == 0;
+  uint64_t num = to_km ? 1609344 : 1000000, den = to_km ? 1000000 : 1609344;
+  // Rounded, so toggling back and forth doesn't drift.
+  g_model.dist_centi = (uint32_t)(((uint64_t)g_model.dist_centi * num + den / 2) / den);
+  // Pace is time per unit: inverse conversion.
+  g_model.pace = (uint32_t)(((uint64_t)g_model.pace * den + num / 2) / num);
+  g_model.avg_pace = (uint32_t)(((uint64_t)g_model.avg_pace * den + num / 2) / num);
+  g_model.units = to_km ? 1 : 0;
+  model_save();
+}
+
+bool model_summary_pending(void) {
+  return persist_exists(PERSIST_KEY_SUMMARY) && persist_read_bool(PERSIST_KEY_SUMMARY);
+}
+
+void model_set_summary_pending(bool pending) { persist_write_bool(PERSIST_KEY_SUMMARY, pending); }

@@ -35,6 +35,20 @@ class WorkoutEngineTest {
     }
     private var lastEvents: List<EngineEvent> = emptyList()
 
+    @Test fun switchUnitsMidWorkout() {
+        val e = WorkoutEngine(ActivityType.BIKE, cfg()) { now }
+        e.start()
+        e.run(300, 4.0)
+        val mi = e.snapshot()
+        e.units = Units.KM
+        val km = e.snapshot()
+        assertEquals(Units.KM, km.units)
+        assertEquals(mi.distanceM, km.distanceM, 0.01)
+        assertEquals(mi.avgPaceSecPerUnit / 1.609344, km.avgPaceSecPerUnit.toDouble(), 2.0)
+        val back = km.withUnits(Units.MILES)
+        assertEquals(mi.avgPaceSecPerUnit.toDouble(), back.avgPaceSecPerUnit.toDouble(), 2.0)
+    }
+
     @Test fun gpsDistanceAndPace() {
         val e = WorkoutEngine(ActivityType.RUN, cfg()) { now }
         e.start()
