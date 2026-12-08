@@ -184,8 +184,9 @@ class WorkoutService : LifecycleService() {
 
         /**
          * After a workout is saved: a quiet notification with its stats that stays until
-         * swiped away (or the next workout starts). Tapping opens the workout; for a
-         * treadmill workout, with the prompt to enter the treadmill's distance.
+         * tapped, swiped away, or the next workout starts. Tapping opens the workout (and
+         * clears the notification); for a treadmill workout, with the prompt to enter the
+         * treadmill's distance.
          */
         fun notifyWorkoutSaved(context: Context, w: Workout) {
             createChannels(context)
@@ -210,6 +211,7 @@ class WorkoutService : LifecycleService() {
                 .setShowWhen(true)
                 .setSilent(true)
                 .setContentIntent(pi)
+                .setAutoCancel(true)
                 .build()
             runCatching { context.getSystemService(NotificationManager::class.java).notify(NOTIF_SAVED, n) }
         }
