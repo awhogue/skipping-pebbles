@@ -28,6 +28,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.secondthought.skippingpebbles.data.DistanceCorrection
 import org.secondthought.skippingpebbles.data.Settings
 import org.secondthought.skippingpebbles.data.Workout
 import org.secondthought.skippingpebbles.data.WorkoutRepository
@@ -182,7 +183,11 @@ class MainActivity : ComponentActivity() {
                         onCorrectDistance = { meters ->
                             scope.launch {
                                 if (workout.steps > 0) settings.setStrideM(workout.activity, meters / workout.steps)
-                                val updated = workout.copy(distanceM = meters)
+                                val updated = DistanceCorrection.apply(
+                                    workout, meters,
+                                    defaultAutoLapM = settings.autoLapDistance * settings.units.meters,
+                                    defaultUnitM = settings.units.meters,
+                                )
                                 repo.save(updated)
                                 WorkoutController.syncHealthConnect(updated)
                             }

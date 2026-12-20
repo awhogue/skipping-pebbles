@@ -89,7 +89,7 @@ The phone pushes state on every change and every 5 s while running. The watch re
   - Workout detail: MapLibre dark OSM map with the route, green start / red end markers, and a summary grid (distance, duration, avg pace, steps).
   - Manual entry: activity, date/time, duration, distance, optional steps.
   - Settings.
-- **Treadmill**: live distance = steps × stride (default 0.75 m run / 0.65 m walk). On save, the user can type the treadmill's real distance; the stride is then recalibrated as `distance / steps`.
+- **Treadmill**: live distance = steps × stride (default 0.75 m run / 0.65 m walk). On save, the user can type the treadmill's real distance; the stride is then recalibrated as `distance / steps`. The laps and splits are rebuilt as well (`DistanceCorrection`): the distance timeline is scaled by new/old (the stride was off by the same factor the whole way), auto laps are placed at the new whole-lap distances, manual laps stay at the moment they were pressed, and a leftover lap under 10 m is folded into the last one.
 - **Health Connect**: writes `ExerciseSessionRecord`, `DistanceRecord`, `StepsRecord` and the `ExerciseRoute` (GPS).
 
 ## v2 (data already recorded for these)
