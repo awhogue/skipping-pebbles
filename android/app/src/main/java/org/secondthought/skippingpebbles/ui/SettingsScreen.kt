@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import org.secondthought.skippingpebbles.data.ActivityType
+import org.secondthought.skippingpebbles.data.IntervalPlan
 import org.secondthought.skippingpebbles.data.ReadoutMode
 import org.secondthought.skippingpebbles.data.ReadoutStat
 import org.secondthought.skippingpebbles.data.Settings
@@ -98,6 +99,27 @@ fun SettingsScreen(settings: Settings, hcGranted: Boolean, onRequestHealthConnec
             SectionHeader("Laps")
             DecimalField("Auto-lap every", autoLap, units.label, help = "0 turns auto-lap off. UP on the watch marks a manual lap.") {
                 autoLap = it; it.toDoubleOrNull()?.takeIf { v -> v >= 0 }?.let { v -> settings.autoLapDistance = v }
+            }
+
+            SectionHeader("Intervals")
+            Text(
+                "Run Intervals and Treadmill Intervals alternate running and walking. " +
+                    "The watch counts down each one and vibrates before the switch.",
+                color = Muted,
+            )
+            var ivRun by remember { mutableStateOf(settings.intervals.runSec.toString()) }
+            var ivWalk by remember { mutableStateOf(settings.intervals.walkSec.toString()) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DecimalField("Run", ivRun, "sec", Modifier.weight(1f)) {
+                    ivRun = it.filter(Char::isDigit)
+                    ivRun.toIntOrNull()?.takeIf { x -> x in IntervalPlan.MIN_SEC..IntervalPlan.MAX_SEC }
+                        ?.let { x -> settings.intervals = settings.intervals.copy(runSec = x) }
+                }
+                DecimalField("Walk", ivWalk, "sec", Modifier.weight(1f)) {
+                    ivWalk = it.filter(Char::isDigit)
+                    ivWalk.toIntOrNull()?.takeIf { x -> x in IntervalPlan.MIN_SEC..IntervalPlan.MAX_SEC }
+                        ?.let { x -> settings.intervals = settings.intervals.copy(walkSec = x) }
+                }
             }
 
             SectionHeader("Steps per ${units.label}")

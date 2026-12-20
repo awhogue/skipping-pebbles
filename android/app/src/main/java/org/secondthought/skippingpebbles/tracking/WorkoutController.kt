@@ -18,6 +18,7 @@ import org.secondthought.skippingpebbles.data.Settings
 import org.secondthought.skippingpebbles.data.TrackPoint
 import org.secondthought.skippingpebbles.data.Workout
 import org.secondthought.skippingpebbles.data.WorkoutRepository
+import org.secondthought.skippingpebbles.data.activityTitle
 import org.secondthought.skippingpebbles.health.HealthConnectWriter
 import org.secondthought.skippingpebbles.pebble.WatchLink
 
@@ -61,7 +62,8 @@ object WorkoutController {
 
     val isActive get() = engine != null
 
-    fun start(activity: ActivityType, fromWatch: Boolean) {
+    /** @param intervals run/walk intervals with the durations from Settings. */
+    fun start(activity: ActivityType, fromWatch: Boolean, intervals: Boolean = false) {
         if (engine != null) {
             // Already running (e.g. watch re-sent START): just resync.
             pushToWatch(force = true)
@@ -76,11 +78,13 @@ object WorkoutController {
             autoLapM = settings.autoLapDistance * units.meters,
             readoutEveryM = if (settings.readoutMode == ReadoutMode.DISTANCE) settings.readoutDistance * units.meters else 0.0,
             readoutEverySec = if (settings.readoutMode == ReadoutMode.TIME) settings.readoutMinutes * 60L else 0L,
+            intervals = if (intervals) settings.intervals else null,
+            walkStrideM = if (intervals && activity.indoor) settings.strideM(ActivityType.TREADMILL_WALK) else 0.0,
         )
         val e = WorkoutEngine(activity, cfg)
         e.start()
         engine = e
-        announcer = Announcer(app).also { it.speak("${activity.label} started") }
+        announcer = Announcer(app).also { it.speak("${activityTitle(activity, cfg.intervals)} started") }
         WorkoutService.start(app)
         if (!fromWatch) watch.launchWatchapp()
         tickJob = scope.launch {
@@ -118,13 +122,13 @@ object WorkoutController {
     }
 
     fun stop(save: Boolean) {
-        val e = engine ?: run { watch.sendIdle(settings.units.ordinal); return }
+        val e = engine ?: run { watch.sendIdle(settings.units.ordinal, settings.intervals); return }
         engine = null
         tickJob?.cancel()
         val last = e.snapshot()
         val workout = e.finish()
         lastFinal = if (save) last.copy(state = WorkoutState.IDLE) else null
-        watch.send(last.copy(state = WorkoutState.IDLE))
+        watch.send(last.copy(state = WorkoutState.IDLE), settings.intervals)
         _snapshot.value = null
         val a = announcer
         announcer = null
@@ -153,7 +157,7 @@ object WorkoutController {
             publish(forceWatch = true)
         } else {
             val f = lastFinal
-            if (f != null) { lastFinal = f.withUnits(u); watch.send(lastFinal!!) } else watch.sendIdle(u.ordinal)
+            if (f != null) { lastFinal = f.withUnits(u); watch.send(lastFinal!!, settings.intervals) } else watch.sendIdle(u.ordinal, settings.intervals)
         }
     }
 
@@ -162,7 +166,7 @@ object WorkoutController {
     }
 
     fun onWatchHello() {
-        if (engine == null) watch.sendIdle(settings.units.ordinal) else pushToWatch(force = true)
+        if (engine == null) watch.sendIdle(settings.units.ordinal, settings.intervals) else pushToWatch(force = true)
     }
 
     fun onLocation(p: TrackPoint) {
@@ -189,12 +193,15 @@ object WorkoutController {
         val events = e.tick()
         val snap = e.snapshot()
         val lap = events.filterIsInstance<EngineEvent.LapCompleted>().lastOrNull()
+        val switch = events.filterIsInstance<EngineEvent.IntervalSwitch>().lastOrNull()
+        // The watch vibrates on its own clock; this is the spoken cue.
+        if (switch != null) announcer?.speak(if (switch.run) "Run" else "Walk")
         if (events.any { it is EngineEvent.ReadoutDue }) {
             announcer?.readout(snap, settings.readoutStats, lap)
         } else if (lap != null && lap.manual) {
             announcer?.speak("Lap ${lap.number}")
         }
-        publish(forceWatch = lap != null)
+        publish(forceWatch = lap != null || switch != null)
     }
 
     private fun publish(forceWatch: Boolean) {
@@ -208,7 +215,7 @@ object WorkoutController {
         val now = System.currentTimeMillis()
         if (force || now - lastWatchSync >= WATCH_SYNC_MS) {
             lastWatchSync = now
-            watch.send(s)
+            watch.send(s, settings.intervals)
         }
     }
 }

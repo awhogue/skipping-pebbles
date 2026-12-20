@@ -61,6 +61,7 @@ data class Workout(
     val laps: List<Split> = emptyList(),     // auto + manual laps
     val pauses: List<Pair<Long, Long>> = emptyList(), // epoch millis ranges
     val healthConnectVersion: Long = 0,
+    val intervals: IntervalPlan? = null, // run/walk interval workout
 ) {
     fun avgPaceSecPerUnit(units: Units): Long =
         if (distanceM < 1) 0 else (activeSec * units.meters / distanceM).toLong()

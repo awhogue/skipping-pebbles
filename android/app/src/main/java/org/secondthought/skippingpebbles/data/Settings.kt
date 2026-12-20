@@ -48,6 +48,14 @@ class Settings(context: Context) {
         get() = prefs.getFloat("autoLap", 1.0f).toDouble()
         set(v) = prefs.edit { putFloat("autoLap", v.toFloat()) }
 
+    /** Run/walk durations for interval workouts. */
+    var intervals: IntervalPlan
+        get() = IntervalPlan(
+            prefs.getInt("intervalRun", IntervalPlan.DEFAULT.runSec),
+            prefs.getInt("intervalWalk", IntervalPlan.DEFAULT.walkSec),
+        )
+        set(v) = prefs.edit { putInt("intervalRun", v.runSec); putInt("intervalWalk", v.walkSec) }
+
     var healthConnectEnabled: Boolean
         get() = prefs.getBoolean("hc", true)
         set(v) = prefs.edit { putBoolean("hc", v) }

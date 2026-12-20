@@ -49,6 +49,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.secondthought.skippingpebbles.data.Format
+import org.secondthought.skippingpebbles.data.IntervalSummary
+import org.secondthought.skippingpebbles.data.title
 import org.secondthought.skippingpebbles.data.WorkoutExport
 import org.secondthought.skippingpebbles.data.WorkoutProfile
 import org.secondthought.skippingpebbles.tracking.WorkoutReplay
@@ -58,7 +60,9 @@ import kotlinx.coroutines.withContext
 import org.secondthought.skippingpebbles.data.usesStepFusion
 import org.secondthought.skippingpebbles.data.Units
 import org.secondthought.skippingpebbles.data.Workout
+import org.secondthought.skippingpebbles.ui.theme.Accent
 import org.secondthought.skippingpebbles.ui.theme.Background
+import org.secondthought.skippingpebbles.ui.theme.StartGreen
 import org.secondthought.skippingpebbles.ui.theme.Muted
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -141,7 +145,7 @@ fun DetailScreen(
             }
             Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
                 val df = SimpleDateFormat("EEEE, MMM d 'at' h:mm a", Locale.getDefault())
-                Text("${Format.distance(w.distanceM, units)}${units.label} ${w.activity.label}", fontSize = 26.sp)
+                Text("${Format.distance(w.distanceM, units)}${units.label} ${w.title}", fontSize = 26.sp)
                 Text(df.format(Date(w.startTime)), color = Muted, fontSize = 20.sp)
                 if (w.manualEntry) Text("Manual entry", color = Muted)
 
@@ -169,6 +173,21 @@ fun DetailScreen(
                 if (w.activity.indoor) {
                     OutlinedButton(onClick = { showCorrect = true }, Modifier.padding(top = 8.dp)) {
                         Text("Correct distance")
+                    }
+                }
+
+                IntervalSummary.of(w)?.let { iv ->
+                    SectionHeader("Intervals")
+                    Text("${iv.reps} rounds of ${w.intervals!!.label} run/walk", color = Muted,
+                        modifier = Modifier.padding(bottom = 4.dp))
+                    for ((label, sec, m) in listOf(Triple("Run", iv.runSec, iv.runM), Triple("Walk", iv.walkSec, iv.walkM))) {
+                        val pace = if (m > 10) (sec / m * units.meters).toLong() else 0
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(0.8f), color = if (label == "Run") StartGreen else Accent)
+                            Text(Format.distance(m, units), Modifier.weight(1f))
+                            Text(Format.duration(sec), Modifier.weight(1f))
+                            Text("${Format.pace(pace)} /${units.label}", Modifier.weight(1.2f), color = Muted)
+                        }
                     }
                 }
 

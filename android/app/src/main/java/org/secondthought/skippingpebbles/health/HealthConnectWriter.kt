@@ -61,7 +61,7 @@ class HealthConnectWriter(private val context: Context) {
                     endTime = end, endZoneOffset = eo,
                     metadata = meta("session"),
                     exerciseType = exerciseType(w.activity),
-                    title = w.activity.label,
+                    title = org.secondthought.skippingpebbles.data.activityTitle(w.activity, w.intervals),
                     exerciseRoute = if (route.isNotEmpty()) ExerciseRoute(route) else null,
                 )
             )

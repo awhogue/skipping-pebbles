@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import org.secondthought.skippingpebbles.data.IntervalPlan
 import org.secondthought.skippingpebbles.tracking.Snapshot
 
 /**
@@ -38,8 +39,10 @@ class WatchLink(context: Context) {
         }
     }
 
-    fun send(s: Snapshot) {
+    /** @param configured interval durations from Settings, sent when [s] has none. */
+    fun send(s: Snapshot, configured: IntervalPlan) {
         val unitM = s.units.meters
+        val plan = s.intervals ?: configured
         queue.trySend(
             mapOf(
                 Protocol.KEY_STATE to PebbleDictionaryItem.UInt8(s.state.wire.toUByte()),
@@ -52,16 +55,21 @@ class WatchLink(context: Context) {
                 Protocol.KEY_UNITS to PebbleDictionaryItem.UInt8(s.units.ordinal.toUByte()),
                 Protocol.KEY_FLAGS to PebbleDictionaryItem.UInt8(s.flags.toUByte()),
                 Protocol.KEY_PHONE_STEPS to PebbleDictionaryItem.UInt32(s.steps.toUInt()),
+                Protocol.KEY_INTERVALS to PebbleDictionaryItem.UInt8(if (s.intervals != null) 1u else 0u),
+                Protocol.KEY_INTERVAL_RUN to PebbleDictionaryItem.UInt16(plan.runSec.toUShort()),
+                Protocol.KEY_INTERVAL_WALK to PebbleDictionaryItem.UInt16(plan.walkSec.toUShort()),
             )
         )
     }
 
     /** Tell the watch nothing is in progress (reply to HELLO when idle). */
-    fun sendIdle(unitsOrdinal: Int) {
+    fun sendIdle(unitsOrdinal: Int, configured: IntervalPlan) {
         queue.trySend(
             mapOf(
                 Protocol.KEY_STATE to PebbleDictionaryItem.UInt8(0u),
                 Protocol.KEY_UNITS to PebbleDictionaryItem.UInt8(unitsOrdinal.toUByte()),
+                Protocol.KEY_INTERVAL_RUN to PebbleDictionaryItem.UInt16(configured.runSec.toUShort()),
+                Protocol.KEY_INTERVAL_WALK to PebbleDictionaryItem.UInt16(configured.walkSec.toUShort()),
             )
         )
     }

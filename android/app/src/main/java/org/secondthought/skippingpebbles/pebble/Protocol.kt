@@ -18,6 +18,11 @@ object Protocol {
     const val KEY_UNITS = 10009u
     const val KEY_FLAGS = 10010u
     const val KEY_PHONE_STEPS = 10011u
+    /** W→P with START: 1 = run/walk intervals. P→W: 1 if the current workout has intervals. */
+    const val KEY_INTERVALS = 10012u
+    /** P→W: run/walk seconds — the current workout's, or Settings' when there is none (the watch caches them). */
+    const val KEY_INTERVAL_RUN = 10013u
+    const val KEY_INTERVAL_WALK = 10014u
 
     const val CMD_START = 1
     const val CMD_PAUSE = 2

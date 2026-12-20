@@ -14,3 +14,6 @@ void summary_window_close_for_new_workout(void);
 // Called by comm when phone state arrives.
 void ui_on_phone_update(bool state_changed, bool has_stats);
 void ui_init_fonts(void);
+
+// Interval workout vibration cues; call once per second.
+void interval_tick(void);

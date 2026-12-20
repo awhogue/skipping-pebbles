@@ -77,6 +77,7 @@ class WorkoutRepository private constructor(context: Context) {
             put("points", pointsToJson(w.points))
             put("raw", pointsToJson(w.rawPoints))
             put("stepSamples", JSONArray().apply { w.stepSamples.forEach { put(JSONArray().put(it.time).put(it.steps)) } })
+            w.intervals?.let { put("intervals", JSONArray().put(it.runSec).put(it.walkSec)) }
             put("distSamples", JSONArray().apply { w.distanceSamples.forEach { (t, m) -> put(JSONArray().put(t).put(Math.round(m * 10) / 10.0)) } })
         }
 
@@ -126,6 +127,7 @@ class WorkoutRepository private constructor(context: Context) {
                 laps = splitsFromJson(o.optJSONArray("laps")),
                 pauses = pauses,
                 healthConnectVersion = o.optLong("hcVersion"),
+                intervals = o.optJSONArray("intervals")?.let { IntervalPlan(it.getInt(0), it.getInt(1)) },
             )
         }
     }

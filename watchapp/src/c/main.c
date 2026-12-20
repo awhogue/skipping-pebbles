@@ -14,6 +14,7 @@ static void prv_tick(struct tm *t, TimeUnits changed) {
     comm_send_steps();
   }
   if (g_model.state != WS_IDLE && t->tm_sec % 30 == 0) model_save();
+  interval_tick();
   workout_window_refresh();
 }
 

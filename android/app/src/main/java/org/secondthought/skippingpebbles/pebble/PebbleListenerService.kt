@@ -33,7 +33,10 @@ class PebbleListenerService : BasePebbleListenerService() {
             // Steps first so a STOP includes the final count.
             if (steps != null) WorkoutController.onWatchSteps(steps)
             when (cmd) {
-                Protocol.CMD_START -> WorkoutController.start(ActivityType.fromIndex(activity ?: 0), fromWatch = true)
+                Protocol.CMD_START -> WorkoutController.start(
+                    ActivityType.fromIndex(activity ?: 0), fromWatch = true,
+                    intervals = data[Protocol.KEY_INTERVALS]?.asLong() == 1L,
+                )
                 Protocol.CMD_PAUSE -> WorkoutController.pause()
                 Protocol.CMD_RESUME -> WorkoutController.resume()
                 Protocol.CMD_STOP_SAVE -> WorkoutController.stop(save = true)

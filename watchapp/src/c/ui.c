@@ -5,6 +5,8 @@
 #define COLOR_ACCENT GColorMintGreen
 #define COLOR_WARN GColorChromeYellow
 #define COLOR_ERR GColorSunsetOrange
+#define COLOR_RUN GColorMintGreen
+#define COLOR_WALK GColorPictonBlue
 
 // ---------------------------------------------------------------------------
 // Drawing helpers
@@ -44,6 +46,60 @@ static GFont s_f_big, s_f_mid, s_f_third, s_f_clock, s_f_header, s_f_unit;
 
 #define BIG_MAX_W 200  // widest value that fits in LECO 60 inside the circle
 
+static void prv_draw_status_glyph(GContext *ctx, GRect b);
+
+// Third-metric value and unit label for the current s_metric.
+static void prv_third_metric(char *buf, size_t n, char *ubuf, size_t un, const char **unit) {
+  switch (s_metric) {
+    case M_PACE:
+    case M_AVG_PACE: {
+      uint32_t p = s_metric == M_PACE ? g_model.pace : g_model.avg_pace;
+      if (p == 0 || p >= 6000) strncpy(buf, "0:00", n);
+      else fmt_duration(buf, n, p);
+      snprintf(ubuf, un, "%s/%s", s_metric == M_PACE ? "" : "avg ", unit_label());
+      *unit = ubuf;
+      break;
+    }
+    case M_STEPS:
+      snprintf(buf, n, "%lu", (unsigned long)g_model.steps);
+      *unit = "steps";
+      break;
+    case M_LAP:
+      fmt_duration(buf, n, model_lap_time());
+      *unit = "lap";
+      break;
+  }
+}
+
+// Interval workout: the countdown is the big number, in the phase's color;
+// distance, total time and the third metric sit below it.
+static void prv_interval_body(GContext *ctx, GRect b, const IntervalPhase *ph) {
+  int cx = b.size.w / 2;
+  char buf[16], ubuf[16];
+  const char *unit = NULL;
+
+  fmt_duration(buf, sizeof(buf), ph->remaining);
+  graphics_context_set_text_color(ctx, ph->run ? COLOR_RUN : COLOR_WALK);
+  GSize cs = prv_measure(buf, s_f_big);
+  prv_text(ctx, buf, s_f_big, GRect(cx - cs.w / 2 - 4, 30, cs.w + 4, 70), GTextAlignmentLeft);
+
+  graphics_context_set_text_color(ctx, GColorWhite);
+  fmt_dist(buf, sizeof(buf), g_model.dist_centi);
+  prv_value_unit(ctx, cx, 98, buf, s_f_third, 30, unit_label(), s_f_unit, 18);
+
+  fmt_duration(buf, sizeof(buf), model_elapsed());
+  prv_value_unit(ctx, cx, 140, buf, s_f_third, 30, NULL, NULL, 0);
+
+  prv_third_metric(buf, sizeof(buf), ubuf, sizeof(ubuf), &unit);
+  prv_value_unit(ctx, cx, 182, buf, s_f_third, 30, unit, s_f_unit, 18);
+
+  clock_copy_time_string(buf, sizeof(buf));
+  char *sp = strchr(buf, ' ');
+  if (sp) *sp = 0;
+  graphics_context_set_text_color(ctx, GColorLightGray);
+  prv_text(ctx, buf, s_f_clock, GRect(0, 224, b.size.w, 26), GTextAlignmentCenter);
+}
+
 static void prv_workout_draw(Layer *layer, GContext *ctx) {
   GRect b = layer_get_bounds(layer);
   int cx = b.size.w / 2;
@@ -59,10 +115,23 @@ static void prv_workout_draw(Layer *layer, GContext *ctx) {
   else if (!model_phone_ok() && !model_is_indoor()) { hdr = "No phone"; hc = COLOR_ERR; }
   else if (!model_is_indoor() && (g_model.flags & FLAG_GPS_ACQUIRING)) { hdr = "GPS..."; hc = COLOR_WARN; }
   else if (!model_is_indoor() && (g_model.flags & FLAG_GPS_LOST)) { hdr = "GPS lost"; hc = COLOR_ERR; }
+  IntervalPhase ph;
+  bool iv = model_interval_phase(&ph);
+  if (iv && hc.argb == COLOR_ACCENT.argb) {
+    // Phase and round instead of the activity name (status messages still win).
+    snprintf(buf2, sizeof(buf2), "%s  %u", ph.run ? "RUN" : "WALK", (unsigned)ph.rep);
+    hdr = buf2;
+    hc = ph.run ? COLOR_RUN : COLOR_WALK;
+  }
   graphics_context_set_text_color(ctx, hc);
   prv_text(ctx, hdr, s_f_header, GRect(0, 16, b.size.w, 24), GTextAlignmentCenter);
 
   graphics_context_set_text_color(ctx, GColorWhite);
+  if (iv) {
+    prv_interval_body(ctx, b, &ph);
+    prv_draw_status_glyph(ctx, b);
+    return;
+  }
 
   // Distance
   fmt_dist(buf, sizeof(buf), g_model.dist_centi);
@@ -79,25 +148,7 @@ static void prv_workout_draw(Layer *layer, GContext *ctx) {
 
   // Third metric
   const char *unit = NULL;
-  switch (s_metric) {
-    case M_PACE:
-    case M_AVG_PACE: {
-      uint32_t p = s_metric == M_PACE ? g_model.pace : g_model.avg_pace;
-      if (p == 0 || p >= 6000) strcpy(buf, "0:00");
-      else fmt_duration(buf, sizeof(buf), p);
-      snprintf(buf2, sizeof(buf2), "%s/%s", s_metric == M_PACE ? "" : "avg ", unit_label());
-      unit = buf2;
-      break;
-    }
-    case M_STEPS:
-      snprintf(buf, sizeof(buf), "%lu", (unsigned long)g_model.steps);
-      unit = "steps";
-      break;
-    case M_LAP:
-      fmt_duration(buf, sizeof(buf), model_lap_time());
-      unit = "lap";
-      break;
-  }
+  prv_third_metric(buf, sizeof(buf), buf2, sizeof(buf2), &unit);
   prv_value_unit(ctx, cx, 164, buf, s_f_third, 30, unit, s_f_unit, 18);
 
   // Clock
@@ -107,7 +158,11 @@ static void prv_workout_draw(Layer *layer, GContext *ctx) {
   if (sp) *sp = 0;
   prv_text(ctx, buf, s_f_clock, GRect(0, 214, b.size.w, 26), GTextAlignmentCenter);
 
-  // Status glyph next to SELECT button.
+  prv_draw_status_glyph(ctx, b);
+}
+
+// Status glyph next to SELECT button.
+static void prv_draw_status_glyph(GContext *ctx, GRect b) {
   int gx = b.size.w - 30, gy = b.size.h / 2 - 11;
   graphics_context_set_fill_color(ctx, GColorWhite);
   if (g_model.state == WS_RUNNING) {
@@ -202,6 +257,36 @@ void workout_window_push(void) {
 
 bool workout_window_is_shown(void) { return s_workout_window != NULL; }
 
+// Interval cues, called every second: a short buzz at 5..1 seconds before a
+// switch, a long one at the switch. Keyed on active time, so pausing holds them.
+static uint32_t s_iv_last_elapsed = UINT32_MAX;
+static int32_t s_iv_last_key = -1;
+
+void interval_tick(void) {
+  IntervalPhase ph;
+  if (g_model.state != WS_RUNNING || !model_interval_phase(&ph)) {
+    s_iv_last_key = -1;
+    s_iv_last_elapsed = UINT32_MAX;
+    return;
+  }
+  uint32_t e = model_elapsed();
+  if (e == s_iv_last_elapsed) return;
+  // Only cue on a normal one-second step, not when the clock jumps (app reopened, phone resync).
+  bool stepped = s_iv_last_elapsed != UINT32_MAX && e == s_iv_last_elapsed + 1;
+  int32_t key = ph.rep * 2 + (ph.run ? 0 : 1);
+  if (stepped && s_iv_last_key >= 0 && key != s_iv_last_key) {
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "interval: switch to %s %u at %lu", ph.run ? "run" : "walk", (unsigned)ph.rep, (unsigned long)e);
+    static const uint32_t seg[] = {900};
+    vibes_enqueue_custom_pattern((VibePattern){.durations = seg, .num_segments = 1});
+  } else if (stepped && ph.remaining <= 5) {
+    APP_LOG(APP_LOG_LEVEL_DEBUG, "interval: %u s left", (unsigned)ph.remaining);
+    static const uint32_t seg[] = {120};
+    vibes_enqueue_custom_pattern((VibePattern){.durations = seg, .num_segments = 1});
+  }
+  s_iv_last_key = key;
+  s_iv_last_elapsed = e;
+}
+
 void workout_window_refresh(void) {
   if (s_canvas) layer_mark_dirty(s_canvas);
 }
@@ -212,7 +297,20 @@ void workout_window_refresh(void) {
 static Window *s_menu_window;
 static MenuLayer *s_menu;
 
-static uint16_t prv_menu_rows(MenuLayer *m, uint16_t section, void *ctx) { return ACT_COUNT; }
+// Menu rows: activities plus their interval variants (saved as the same activity).
+typedef struct { uint8_t activity; bool intervals; const char *name; } MenuRow;
+static const MenuRow s_rows[] = {
+  {ACT_RUN, false, "Run"},
+  {ACT_RUN, true, "Run Intervals"},
+  {ACT_WALK, false, "Walk"},
+  {ACT_BIKE, false, "Bike"},
+  {ACT_TREAD_RUN, false, "Treadmill"},
+  {ACT_TREAD_RUN, true, "Treadmill Intervals"},
+  {ACT_TREAD_WALK, false, "Treadmill Walk"},
+};
+#define MENU_ROWS (sizeof(s_rows) / sizeof(s_rows[0]))
+
+static uint16_t prv_menu_rows(MenuLayer *m, uint16_t section, void *ctx) { return MENU_ROWS; }
 
 static void prv_menu_draw_row(GContext *ctx, const Layer *cell, MenuIndex *idx, void *data) {
   GRect b = layer_get_bounds(cell);
@@ -220,7 +318,7 @@ static void prv_menu_draw_row(GContext *ctx, const Layer *cell, MenuIndex *idx, 
   graphics_context_set_text_color(ctx, hl ? GColorBlack : GColorWhite);
   GFont f = fonts_get_system_font(hl ? FONT_KEY_GOTHIC_28_BOLD : FONT_KEY_GOTHIC_24_BOLD);
   int h = hl ? 32 : 28;
-  prv_text(ctx, model_activity_name(idx->row), f, GRect(0, (b.size.h - h) / 2 - 4, b.size.w, h + 6),
+  prv_text(ctx, s_rows[idx->row].name, f, GRect(0, (b.size.h - h) / 2 - 4, b.size.w, h + 6),
            GTextAlignmentCenter);
 }
 
@@ -229,7 +327,7 @@ static int16_t prv_menu_cell_h(MenuLayer *m, MenuIndex *idx, void *ctx) {
 }
 
 static void prv_menu_select(MenuLayer *m, MenuIndex *idx, void *ctx) {
-  model_start(idx->row);
+  model_start(s_rows[idx->row].activity, s_rows[idx->row].intervals);
   comm_send_cmd(CMD_START);
   vibes_short_pulse();
   workout_window_push();
@@ -248,7 +346,10 @@ static void prv_menu_load(Window *w) {
     .select_click = prv_menu_select,
   });
   menu_layer_set_click_config_onto_window(s_menu, w);
-  menu_layer_set_selected_index(s_menu, (MenuIndex){0, g_model.activity}, MenuRowAlignCenter, false);
+  uint16_t sel = 0;
+  for (uint16_t i = 0; i < MENU_ROWS; i++)
+    if (s_rows[i].activity == g_model.activity && s_rows[i].intervals == (g_model.intervals != 0)) sel = i;
+  menu_layer_set_selected_index(s_menu, (MenuIndex){0, sel}, MenuRowAlignCenter, false);
   layer_add_child(root, menu_layer_get_layer(s_menu));
 }
 

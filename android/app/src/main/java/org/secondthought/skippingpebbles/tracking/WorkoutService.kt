@@ -123,7 +123,9 @@ class WorkoutService : LifecycleService() {
             .setContentIntent(open)
         if (s == null) return b.setContentTitle("Starting workout…").build()
         val u = s.units
-        val title = if (s.state == WorkoutState.PAUSED) "${s.activity.label} · Paused" else s.activity.label
+        val name = org.secondthought.skippingpebbles.data.activityTitle(s.activity, s.intervals)
+        val phase = s.interval?.let { "  ·  ${if (it.run) "Run" else "Walk"} ${Format.duration(it.remainingSec.toLong())}" } ?: ""
+        val title = if (s.state == WorkoutState.PAUSED) "$name · Paused" else name + phase
         val text = "${Format.duration(s.activeSec)}  ·  ${Format.pace(s.avgPaceSecPerUnit)} /${u.label}  ·  ${Format.distance(s.distanceM, u)} ${u.label}"
         b.setContentTitle(title).setContentText(text)
         b.addAction(0, if (s.state == WorkoutState.PAUSED) "Resume" else "Pause", servicePending(ACTION_TOGGLE_PAUSE, 1))
@@ -203,7 +205,7 @@ class WorkoutService : LifecycleService() {
                 stats + (if (w.steps > 0) "\n${w.steps} steps" else "")
             val n = NotificationCompat.Builder(context, CHANNEL_WORKOUT)
                 .setSmallIcon(R.drawable.ic_stat_workout)
-                .setContentTitle("${w.activity.label} saved")
+                .setContentTitle("${org.secondthought.skippingpebbles.data.activityTitle(w.activity, w.intervals)} saved")
                 .setContentText(stats)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
                 .setCategory(NotificationCompat.CATEGORY_WORKOUT)

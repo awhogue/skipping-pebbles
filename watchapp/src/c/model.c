@@ -2,7 +2,7 @@
 
 #define PERSIST_KEY_MODEL 1
 #define PERSIST_VERSION_KEY 2
-#define PERSIST_VERSION 1
+#define PERSIST_VERSION 2
 #define PERSIST_KEY_SUMMARY 3
 
 Model g_model;
@@ -23,6 +23,7 @@ void model_init(void) {
   }
   g_model.last_phone_msg = 0;
   if (g_model.activity >= ACT_COUNT) g_model.activity = ACT_RUN;
+  if (!g_model.iv_run || !g_model.iv_walk) { g_model.iv_run = 90; g_model.iv_walk = 30; }
 }
 
 void model_save(void) {
@@ -51,24 +52,39 @@ uint32_t model_lap_time(void) {
   return g_model.lap_base + (d > 0 ? d : 0);
 }
 
+bool model_interval_phase(IntervalPhase *out) {
+  if (!g_model.intervals || g_model.state == WS_IDLE || !g_model.iv_run || !g_model.iv_walk) return false;
+  uint32_t e = model_elapsed(), cycle = g_model.iv_run + g_model.iv_walk;
+  uint32_t t = e % cycle;
+  out->rep = e / cycle + 1;
+  out->run = t < g_model.iv_run;
+  out->remaining = out->run ? g_model.iv_run - t : cycle - t;
+  return true;
+}
+
 bool model_phone_ok(void) {
   return g_model.last_phone_msg != 0 && time(NULL) - g_model.last_phone_msg < 20 &&
          connection_service_peek_pebble_app_connection();
 }
 
 void model_reset(void) {
-  uint8_t units = g_model.units, activity = g_model.activity;
+  uint8_t units = g_model.units, activity = g_model.activity, intervals = g_model.intervals;
+  uint16_t iv_run = g_model.iv_run, iv_walk = g_model.iv_walk;
   time_t heard = g_model.last_phone_msg;
   memset(&g_model, 0, sizeof(g_model));
   g_model.units = units;
   g_model.activity = activity;
+  g_model.intervals = intervals;  // kept so the menu reopens on the same row
+  g_model.iv_run = iv_run;
+  g_model.iv_walk = iv_walk;
   g_model.last_phone_msg = heard;
   model_save();
 }
 
-void model_start(uint8_t activity) {
+void model_start(uint8_t activity, bool intervals) {
   model_reset();
   g_model.activity = activity;
+  g_model.intervals = intervals ? 1 : 0;
   g_model.state = WS_RUNNING;
   g_model.sync_time = time(NULL);
   g_model.last_today = prv_today_steps();

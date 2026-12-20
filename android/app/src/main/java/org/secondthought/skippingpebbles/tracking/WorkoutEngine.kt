@@ -1,6 +1,8 @@
 package org.secondthought.skippingpebbles.tracking
 
 import org.secondthought.skippingpebbles.data.ActivityType
+import org.secondthought.skippingpebbles.data.IntervalPhase
+import org.secondthought.skippingpebbles.data.IntervalPlan
 import org.secondthought.skippingpebbles.data.Split
 import org.secondthought.skippingpebbles.data.StepSample
 import org.secondthought.skippingpebbles.data.TrackPoint
@@ -25,6 +27,9 @@ data class EngineConfig(
     val readoutEveryM: Double,     // 0 = off
     val readoutEverySec: Long,     // 0 = off
     val maxAccuracyM: Float = 25f, // legacy raw-GPS distance only
+    val intervals: IntervalPlan? = null,
+    /** Treadmill intervals: stride during walk phases (0 = same as [strideM]). */
+    val walkStrideM: Double = 0.0,
 )
 
 data class Snapshot(
@@ -41,7 +46,11 @@ data class Snapshot(
     val steps: Long,
     val gpsAcquiring: Boolean,
     val gpsLost: Boolean,
+    val intervals: IntervalPlan? = null,
 ) {
+    /** Current run/walk phase of an interval workout. */
+    val interval: IntervalPhase? get() = intervals?.phaseAt(activeSec)
+
     val flags: Int get() = (if (gpsAcquiring) 1 else 0) or (if (gpsLost) 2 else 0)
 
     /** The same stats in other units (paces are per unit; distances are meters). */
@@ -56,6 +65,8 @@ sealed interface EngineEvent {
     /** A lap finished; values describe the completed lap. */
     data class LapCompleted(val number: Int, val lapSec: Long, val lapDistanceM: Double, val manual: Boolean) : EngineEvent
     data object ReadoutDue : EngineEvent
+    /** An interval workout switched between running and walking. */
+    data class IntervalSwitch(val run: Boolean, val rep: Int) : EngineEvent
 }
 
 /**
@@ -118,6 +129,11 @@ class WorkoutEngine(
 
     private val pendingEvents = mutableListOf<EngineEvent>()
 
+    // Interval workouts.
+    private var lastPhaseKey = -1
+    private var indoorSteps = 0L
+    private var indoorStepsSec = 0.0
+
     fun start() {
         check(state == WorkoutState.IDLE)
         state = WorkoutState.RUNNING
@@ -169,11 +185,43 @@ class WorkoutEngine(
         stepSamples += StepSample(clock(), steps)
         if (state == WorkoutState.IDLE) return
         if (activity.indoor) {
-            setDistance(steps * config.strideM)
+            setDistance(distanceM + treadmillMeters(steps - indoorSteps))
+            indoorSteps = steps
         } else if (fusion != null) {
             if (state == WorkoutState.RUNNING) fusion.onSteps(steps, activeMs() / 1000.0) else fusion.baseline(steps)
             updateFused()
         }
+    }
+
+    /**
+     * Treadmill distance for [newSteps] since the last batch: steps × stride. In an
+     * interval workout, walk phases use the walking stride. The watch reports steps
+     * in batches (up to a minute apart), so a batch is spread evenly over the time
+     * since the previous one, each second at its phase's stride. The distance
+     * timeline since then is rewritten the same way, so it doesn't jump at batches
+     * (that would credit a minute of running to a walk phase).
+     */
+    private fun treadmillMeters(newSteps: Long): Double {
+        val t1 = activeMs() / 1000.0
+        val t0 = indoorStepsSec
+        indoorStepsSec = t1
+        val plan = config.intervals?.takeIf { config.walkStrideM > 0 }
+        if (t1 <= t0) {
+            val run = plan == null || plan.phaseAt(t1.toLong()).run
+            return newSteps * (if (run) config.strideM else config.walkStrideM)
+        }
+        val stepsPerSec = newSteps / (t1 - t0)
+        fun metersUpTo(t: Double): Double {
+            val run = plan?.runSecondsBetween(t0, t) ?: (t - t0)
+            return stepsPerSec * (run * config.strideM + (t - t0 - run) * config.walkStrideM)
+        }
+        val d0 = distanceM
+        for (i in distanceSamples.indices.reversed()) {
+            val t = distanceSamples[i].first.toDouble()
+            if (t <= t0) break
+            if (t <= t1) distanceSamples[i] = distanceSamples[i].first to d0 + metersUpTo(t)
+        }
+        return metersUpTo(t1)
     }
 
     fun onLocation(p: TrackPoint) {
@@ -258,6 +306,11 @@ class WorkoutEngine(
             updateSmoothSpeed()
             if (sec - (distanceSamples.lastOrNull()?.first ?: -DISTANCE_SAMPLE_SEC) >= DISTANCE_SAMPLE_SEC)
                 distanceSamples += sec.toLong() to distanceM
+            config.intervals?.phaseAt(sec.toLong())?.let { ph ->
+                val key = ph.rep * 2 + if (ph.run) 0 else 1
+                if (lastPhaseKey >= 0 && key != lastPhaseKey) pendingEvents += EngineEvent.IntervalSwitch(ph.run, ph.rep)
+                lastPhaseKey = key
+            }
             if (config.readoutEverySec > 0 && sec >= nextReadoutSec) {
                 while (nextReadoutSec <= sec) nextReadoutSec += config.readoutEverySec
                 pendingEvents += EngineEvent.ReadoutDue
@@ -310,6 +363,7 @@ class WorkoutEngine(
             steps = steps,
             gpsAcquiring = !activity.indoor && !hadFix,
             gpsLost = !activity.indoor && hadFix && state == WorkoutState.RUNNING && now - lastFixTime > 15_000,
+            intervals = config.intervals,
         )
     }
 
@@ -341,6 +395,7 @@ class WorkoutEngine(
             splits = finalSplits,
             laps = finalLaps,
             pauses = pauses.toList(),
+            intervals = config.intervals,
         )
     }
 

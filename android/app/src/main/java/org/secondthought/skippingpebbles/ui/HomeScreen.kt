@@ -33,12 +33,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.secondthought.skippingpebbles.data.ActivityType
 import org.secondthought.skippingpebbles.data.Format
+import org.secondthought.skippingpebbles.data.IntervalPlan
+import org.secondthought.skippingpebbles.data.activityTitle
+import org.secondthought.skippingpebbles.data.title
 import org.secondthought.skippingpebbles.data.Units
 import org.secondthought.skippingpebbles.data.Workout
 import org.secondthought.skippingpebbles.tracking.Snapshot
 import org.secondthought.skippingpebbles.tracking.WorkoutController
 import org.secondthought.skippingpebbles.tracking.WorkoutState
+import org.secondthought.skippingpebbles.ui.theme.Accent
 import org.secondthought.skippingpebbles.ui.theme.EndRed
+import org.secondthought.skippingpebbles.ui.theme.StartGreen
 import org.secondthought.skippingpebbles.ui.theme.Muted
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -53,7 +58,7 @@ fun HomeScreen(
     history: List<Workout>,
     units: Units,
     setup: List<SetupItem>,
-    onStart: (ActivityType) -> Unit,
+    onStart: (ActivityType, intervals: Boolean) -> Unit,
     onOpen: (Workout) -> Unit,
     onManual: () -> Unit,
     onSettings: () -> Unit,
@@ -92,15 +97,24 @@ fun HomeScreen(
 }
 
 @Composable
-private fun StartCard(onStart: (ActivityType) -> Unit, onManual: () -> Unit) {
+private fun StartCard(onStart: (ActivityType, Boolean) -> Unit, onManual: () -> Unit) {
+    // Same order as the watch menu.
+    val options = listOf(
+        ActivityType.RUN to false, ActivityType.RUN to true,
+        ActivityType.WALK to false, ActivityType.BIKE to false,
+        ActivityType.TREADMILL_RUN to false, ActivityType.TREADMILL_RUN to true,
+        ActivityType.TREADMILL_WALK to false,
+    )
     Column {
         SectionHeader("Start a workout")
         Text("Start from your watch, or here:", color = Muted)
         Spacer(Modifier.padding(4.dp))
-        ActivityType.entries.chunked(2).forEach { row ->
+        options.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(vertical = 4.dp)) {
-                row.forEach { a ->
-                    Button(onClick = { onStart(a) }, modifier = Modifier.weight(1f)) { Text(a.label) }
+                row.forEach { (a, iv) ->
+                    Button(onClick = { onStart(a, iv) }, modifier = Modifier.weight(1f)) {
+                        Text(activityTitle(a, if (iv) IntervalPlan.DEFAULT else null), maxLines = 1)
+                    }
                 }
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -117,7 +131,15 @@ private fun StartCard(onStart: (ActivityType) -> Unit, onManual: () -> Unit) {
 private fun LiveCard(s: Snapshot) {
     val u = s.units
     Column {
-        SectionHeader(if (s.state == WorkoutState.PAUSED) "${s.activity.label} · paused" else s.activity.label)
+        val title = activityTitle(s.activity, s.intervals)
+        SectionHeader(if (s.state == WorkoutState.PAUSED) "$title · paused" else title)
+        s.interval?.let { ph ->
+            Text(
+                "${if (ph.run) "Run" else "Walk"} ${Format.duration(ph.remainingSec.toLong())}",
+                color = if (ph.run) StartGreen else Accent, fontFamily = Condensed, fontSize = 56.sp,
+            )
+            Text("Round ${ph.rep} · ${s.intervals!!.label}", color = Muted)
+        }
         StatGrid(
             listOf(
                 Format.duration(s.activeSec) to "Duration",
@@ -151,7 +173,7 @@ private fun HistoryRow(w: Workout, units: Units, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("${Format.distance(w.distanceM, units)}${units.label} ${w.activity.label}", fontSize = 18.sp)
+            Text("${Format.distance(w.distanceM, units)}${units.label} ${w.title}", fontSize = 18.sp)
             Text(df.format(Date(w.startTime)), color = Muted, fontSize = 13.sp)
         }
         Column(horizontalAlignment = Alignment.End) {

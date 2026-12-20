@@ -28,6 +28,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import org.secondthought.skippingpebbles.data.ActivityType
 import org.secondthought.skippingpebbles.data.DistanceCorrection
 import org.secondthought.skippingpebbles.data.Settings
 import org.secondthought.skippingpebbles.data.Workout
@@ -165,7 +166,7 @@ class MainActivity : ComponentActivity() {
                     history = history,
                     units = units,
                     setup = setup,
-                    onStart = { WorkoutController.start(it, fromWatch = false) },
+                    onStart = { a, iv -> WorkoutController.start(a, fromWatch = false, intervals = iv) },
                     onOpen = { screen = Screen.Detail(it.id) },
                     onManual = { screen = Screen.Manual },
                     onSettings = { screen = Screen.Settings },
@@ -182,7 +183,12 @@ class MainActivity : ComponentActivity() {
                         onDelete = { scope.launch { repo.delete(workout.id); screen = Screen.Home } },
                         onCorrectDistance = { meters ->
                             scope.launch {
-                                if (workout.steps > 0) settings.setStrideM(workout.activity, meters / workout.steps)
+                                if (workout.intervals != null && workout.distanceM > 0) {
+                                    // Run and walk phases used different strides; both were off by the same factor.
+                                    val k = meters / workout.distanceM
+                                    for (a in listOf(workout.activity, ActivityType.TREADMILL_WALK))
+                                        settings.setStrideM(a, settings.strideM(a) * k)
+                                } else if (workout.steps > 0) settings.setStrideM(workout.activity, meters / workout.steps)
                                 val updated = DistanceCorrection.apply(
                                     workout, meters,
                                     defaultAutoLapM = settings.autoLapDistance * settings.units.meters,

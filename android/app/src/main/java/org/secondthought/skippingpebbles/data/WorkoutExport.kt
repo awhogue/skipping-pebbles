@@ -13,7 +13,7 @@ import java.util.TimeZone
 object WorkoutExport {
     fun toGpx(w: Workout): String {
         val iso = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
-        val name = "${w.activity.label} ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(w.startTime))}"
+        val name = "${activityTitle(w.activity, w.intervals)} ${SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(w.startTime))}"
         fun trk(title: String, pts: List<TrackPoint>) = buildString {
             if (pts.isEmpty()) return@buildString
             append("  <trk><name>").append(xml(title)).append("</name><trkseg>\n")

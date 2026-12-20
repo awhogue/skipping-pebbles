@@ -23,8 +23,8 @@ android {
         applicationId = "org.secondthought.skippingpebbles"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.5.2"
+        versionCode = 9
+        versionName = "1.6"
 
         // Keep the APK small: 64-bit ARM phones plus x86_64 emulators.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

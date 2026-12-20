@@ -9,6 +9,7 @@ On the watch:
 • Large distance and time, plus current pace, average pace, steps or lap time (press Down to switch)
 • Press Up to mark a lap; hold Up to switch between miles and kilometers
 • Treadmill mode estimates distance from your watch's step count
+• Run/walk intervals (90/30 by default, set on the phone): a big countdown, with buzzes before each switch
 
 On the phone:
 • GPS tracking for outdoor runs, walks and rides, even with the app closed

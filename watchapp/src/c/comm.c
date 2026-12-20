@@ -38,6 +38,7 @@ static void prv_pump(void) {
   dict_write_uint8(it, MESSAGE_KEY_ACTIVITY, g_model.activity);
   dict_write_uint32(it, MESSAGE_KEY_STEPS, g_model.steps);
   if (cmd == CMD_UNITS) dict_write_uint8(it, MESSAGE_KEY_UNITS, g_model.units);
+  if (cmd == CMD_START) dict_write_uint8(it, MESSAGE_KEY_INTERVALS, g_model.intervals);
   if (app_message_outbox_send() == APP_MSG_OK) {
     s_in_flight = true;
   } else {
@@ -97,6 +98,9 @@ static void prv_received(DictionaryIterator *it, void *ctx) {
   if (prv_read_u32(it, MESSAGE_KEY_PACE, &v)) g_model.pace = v;
   if (prv_read_u32(it, MESSAGE_KEY_AVG_PACE, &v)) g_model.avg_pace = v;
   if (prv_read_u32(it, MESSAGE_KEY_PHONE_STEPS, &v) && v > g_model.steps) g_model.steps = v;
+  if (prv_read_u32(it, MESSAGE_KEY_INTERVALS, &v)) g_model.intervals = v ? 1 : 0;
+  if (prv_read_u32(it, MESSAGE_KEY_INTERVAL_RUN, &v) && v > 0) g_model.iv_run = v;
+  if (prv_read_u32(it, MESSAGE_KEY_INTERVAL_WALK, &v) && v > 0) g_model.iv_walk = v;
 
   bool has_elapsed = prv_read_u32(it, MESSAGE_KEY_ELAPSED, &v);
   if (has_elapsed) {

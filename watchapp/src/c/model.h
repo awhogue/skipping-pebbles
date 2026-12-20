@@ -28,7 +28,16 @@ typedef struct {
   uint32_t steps;         // steps during active time this workout
   int32_t last_today;     // last health_service_sum_today(steps) seen
   time_t last_phone_msg;  // 0 = never heard from phone this session
+  uint8_t intervals;      // 1 = run/walk interval workout
+  uint16_t iv_run;        // interval seconds: this workout's, or the phone's settings (cached)
+  uint16_t iv_walk;
 } Model;
+
+typedef struct {
+  bool run;
+  uint16_t rep;        // 1-based round
+  uint16_t remaining;  // seconds until the next switch (1..phase length)
+} IntervalPhase;
 
 extern Model g_model;
 
@@ -41,7 +50,10 @@ uint32_t model_lap_time(void);
 bool model_phone_ok(void);
 
 // Local state transitions (optimistic; phone will confirm).
-void model_start(uint8_t activity);
+void model_start(uint8_t activity, bool intervals);
+
+// Current run/walk phase (from active time, same rule as the phone). False if not an interval workout.
+bool model_interval_phase(IntervalPhase *out);
 void model_set_state(uint8_t state);
 void model_reset(void);
 

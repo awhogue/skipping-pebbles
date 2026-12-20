@@ -23,7 +23,8 @@ When the watchapp reopens it sends `HELLO`, the phone replies with the current s
 
 ## Watch UI
 
-**Activity menu**: a round-friendly MenuLayer listing the five activities. Select starts the workout.
+**Activity menu**: a round-friendly MenuLayer listing the five activities plus **Run Intervals** and
+**Treadmill Intervals** (saved as Run / Treadmill Run). Select starts the workout.
 If the phone reports a workout already in progress, the menu is skipped.
 
 **Workout screen** (layout taken from `watchface.png`, top to bottom):
@@ -35,6 +36,14 @@ If the phone reports a workout already in progress, the menu is skipped.
 5. Clock (local time): small.
 6. Status glyph at the right edge next to SELECT: ❚❚ while running (press to pause), ▶ while paused.
    A small "no phone" / "GPS…" indicator appears when relevant.
+
+**Interval workouts** (run/walk, durations from phone Settings, default 90/30): the header shows
+`RUN 3` / `WALK 3` (green / blue), the countdown to the next switch is the big number in the same color,
+and distance, total time and the third metric sit below it. The phase is a pure function of active time
+(`t mod (run+walk) < run`), computed separately by the watch and phone, so pausing holds it and no
+interval state crosses the link. The watch buzzes briefly at 5…1 s before a switch and long at the
+switch (only on normal one-second steps, so reopening the app or a resync doesn't buzz). The phone says
+"Run" / "Walk" at the switch.
 
 **Buttons**
 
@@ -69,6 +78,9 @@ All integers. Distances are sent pre-formatted as **hundredths of the user's uni
 | `UNITS` | both | uint8 | 0 mi, 1 km (W→P only with CMD 8) |
 | `FLAGS` | P→W | uint8 | bit0 GPS acquiring, bit1 GPS lost |
 | `PHONE_STEPS` | P→W | uint32 | Phone's step total (lets the watch resume its count after an app restart) |
+| `INTERVALS` | both | uint8 | W→P with START: 1 = run/walk intervals. P→W: whether the current workout has them |
+| `INTERVAL_RUN` | P→W | uint16 | Run seconds: the workout's, or Settings' when idle (the watch caches them for its next start) |
+| `INTERVAL_WALK` | P→W | uint16 | Walk seconds, likewise |
 
 The phone pushes state on every change and every 5 s while running. The watch retries a command if its outbox fails.
 
@@ -90,6 +102,11 @@ The phone pushes state on every change and every 5 s while running. The watch re
   - Manual entry: activity, date/time, duration, distance, optional steps.
   - Settings.
 - **Treadmill**: live distance = steps × stride (default 0.75 m run / 0.65 m walk). On save, the user can type the treadmill's real distance; the stride is then recalibrated as `distance / steps`. The laps and splits are rebuilt as well (`DistanceCorrection`): the distance timeline is scaled by new/old (the stride was off by the same factor the whole way), auto laps are placed at the new whole-lap distances, manual laps stay at the moment they were pressed, and a leftover lap under 10 m is folded into the last one.
+- **Intervals**: treadmill intervals use the Treadmill Walk stride during walk phases. Step batches (up to a
+  minute apart) are spread evenly over the time since the last batch, each second at its phase's stride, and
+  the distance timeline is rewritten to match, so walk phases aren't credited with running distance. Correcting
+  the distance scales both strides by the same factor. The detail screen shows rounds and run vs. walk
+  distance, time and pace (`IntervalSummary`, from the distance timeline).
 - **Health Connect**: writes `ExerciseSessionRecord`, `DistanceRecord`, `StepsRecord` and the `ExerciseRoute` (GPS).
 
 ## v2 (data already recorded for these)
